@@ -23,6 +23,12 @@
         }
       }
     },
+    "hiloRounds": {
+      ".read": true,
+      "$roundId": {
+        ".write": "auth != null || (!data.exists() && newData.exists() && newData.hasChildren(['roundId', 'dice', 'sum']))"
+      }
+    },
     "adminSession": {
       ".read": true,
       ".write": "auth != null"

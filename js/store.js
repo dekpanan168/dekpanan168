@@ -52,13 +52,14 @@ class LocalRealtimeStore {
           users: parsed.users || {},
           fingerprints: parsed.fingerprints || {},
           transactions: parsed.transactions || {},
+          hiloRounds: parsed.hiloRounds || {},
           adminSession: parsed.adminSession || null
         };
       }
     } catch {
       // Fallback empty
     }
-    return { users: {}, fingerprints: {}, transactions: {}, adminSession: null };
+    return { users: {}, fingerprints: {}, transactions: {}, hiloRounds: {}, adminSession: null };
   }
 
   _writeDB(db) {
@@ -376,6 +377,39 @@ class LocalRealtimeStore {
     delete db.users[deviceId];
     delete db.transactions[deviceId];
     this._writeDB(db);
+  }
+
+  subscribeServerTimeOffset(callback) {
+    callback(0);
+    return () => {};
+  }
+
+  async commitHiLoRound(roundId, roundData) {
+    const key = String(roundId);
+    const db = this._readDB();
+    if (!db.hiloRounds[key]) {
+      db.hiloRounds[key] = roundData;
+      // Keep latest 60 rounds locally
+      const keys = Object.keys(db.hiloRounds).sort((a, b) => Number(a) - Number(b));
+      while (keys.length > 60) {
+        const oldKey = keys.shift();
+        delete db.hiloRounds[oldKey];
+      }
+      this._writeDB(db);
+    }
+    return db.hiloRounds[key];
+  }
+
+  subscribeHiLoRounds(limit, callback) {
+    const fn = (db) => {
+      const list = Object.values(db.hiloRounds || {})
+        .sort((a, b) => Number(b.roundId || 0) - Number(a.roundId || 0))
+        .slice(0, limit);
+      callback(list);
+    };
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
   }
 }
 
@@ -782,6 +816,33 @@ class FirebaseRealtimeStore {
     }
     await remove(ref(this.db, `users/${deviceId}`));
     await remove(ref(this.db, `transactions/${deviceId}`));
+  }
+
+  subscribeServerTimeOffset(callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, '.info/serverTimeOffset'), (snap) => {
+      callback(Number(snap.val() || 0));
+    });
+  }
+
+  async commitHiLoRound(roundId, roundData) {
+    const { ref, runTransaction } = this.fbDbMod;
+    const roundRef = ref(this.db, `hiloRounds/${roundId}`);
+    const res = await runTransaction(roundRef, (current) => {
+      if (current) return; // Keep first authoritative roll
+      return roundData;
+    });
+    return res.snapshot.val() || roundData;
+  }
+
+  subscribeHiLoRounds(limit, callback) {
+    const { ref, query, orderByKey, limitToLast, onValue } = this.fbDbMod;
+    const q = query(ref(this.db, 'hiloRounds'), orderByKey(), limitToLast(limit));
+    return onValue(q, (snap) => {
+      const val = snap.val() || {};
+      const list = Object.values(val).sort((a, b) => Number(b.roundId || 0) - Number(a.roundId || 0));
+      callback(list);
+    });
   }
 }
 

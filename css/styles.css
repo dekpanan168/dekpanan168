@@ -2046,3 +2046,319 @@ code {
     flex: 1;
   }
 }
+
+
+/* ==========================================================================
+   SYNCHRONIZED MULTIPLAYER LOOP, PHYSICS DICE BOUNCE & HI-LO STATISTICS
+   ========================================================================== */
+
+.hilo-loop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hilo-loop-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.phase-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.phase-badge.phase-bet {
+  background-color: var(--positive-soft);
+  border: 1px solid var(--positive-border);
+  color: var(--positive);
+}
+
+.phase-badge.phase-shake {
+  background-color: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: #f3d299;
+}
+
+.phase-badge.phase-result {
+  background-color: rgba(237, 237, 237, 0.1);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.hilo-timer-num {
+  min-width: 46px;
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-deep);
+  border: 1px solid var(--border-strong);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.hilo-timer-num.urgent {
+  color: var(--negative);
+  border-color: var(--negative-border);
+}
+
+.hilo-timer-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.hilo-timer-fill {
+  width: 100%;
+  height: 100%;
+  background-color: var(--positive);
+  transform-origin: left center;
+  transition: transform 100ms linear, background-color var(--dur-fast) var(--ease);
+}
+
+.hilo-timer-fill.urgent {
+  background-color: var(--negative);
+}
+
+.hilo-timer-fill.shaking {
+  background-color: #e5c47a;
+}
+
+.hilo-board.board-locked {
+  opacity: 0.72;
+}
+
+/* Enhanced Multi-Burst Realistic Bowl Shake */
+.hilo-bowl-rig.shaking {
+  animation: hiloShakePro 2450ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes hiloShakePro {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1); }
+  5%   { transform: translate(-10px, -14px) rotate(-7deg) scale(1.03, 0.97); }
+  10%  { transform: translate(12px, -4px) rotate(8deg) scale(0.98, 1.02); }
+  16%  { transform: translate(-15px, -12px) rotate(-9deg) scale(1.04, 0.96); }
+  22%  { transform: translate(16px, 2px) rotate(9.5deg) scale(0.97, 1.03); }
+  28%  { transform: translate(-14px, -16px) rotate(-8.5deg) scale(1.03, 0.97); }
+  34%  { transform: translate(15px, -3px) rotate(9deg) scale(0.98, 1.02); }
+  40%  { transform: translate(-16px, -10px) rotate(-10deg) scale(1.04, 0.96); }
+  46%  { transform: translate(14px, 4px) rotate(8.5deg) scale(0.97, 1.03); }
+  52%  { transform: translate(-12px, -15px) rotate(-8deg) scale(1.03, 0.97); }
+  58%  { transform: translate(13px, -5px) rotate(8deg) scale(0.98, 1.02); }
+  64%  { transform: translate(-14px, 3px) rotate(-7.5deg) scale(1.02, 0.98); }
+  70%  { transform: translate(12px, -11px) rotate(7deg) scale(0.99, 1.01); }
+  76%  { transform: translate(-10px, 2px) rotate(-6deg) scale(1.01, 0.99); }
+  82%  { transform: translate(9px, -7px) rotate(5deg) scale(1); }
+  88%  { transform: translate(-6px, 2px) rotate(-3.5deg) scale(1); }
+  94%  { transform: translate(4px, -2px) rotate(2deg) scale(1); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+}
+
+/* Realistic Multi-Bounce Dice Physics + Dynamic Floor Shadow */
+.hilo-die-unit {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  transform: translate(var(--tx, 0px), var(--ty, 0px));
+}
+
+.hilo-die-shadow {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -4px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.42);
+  filter: blur(3px);
+  transform: scale(1);
+}
+
+.hilo-die-body {
+  position: relative;
+  transform: rotate(var(--rot, 0deg));
+  will-change: transform;
+}
+
+.hilo-die-unit.die-bounce .hilo-die-body {
+  animation: dieBounceBody 780ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 55ms) both;
+}
+
+.hilo-die-unit.die-bounce .hilo-die-shadow {
+  animation: dieBounceShadow 780ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 55ms) both;
+}
+
+@keyframes dieBounceBody {
+  0% {
+    opacity: 0.3;
+    transform: translateY(-58px) rotate(calc(var(--rot, 0deg) - var(--spin, 320deg))) scale(0.84);
+  }
+  34% {
+    opacity: 1;
+    transform: translateY(3px) rotate(calc(var(--rot, 0deg) - 24deg)) scale(1.09, 0.91);
+  }
+  52% {
+    transform: translateY(-26px) rotate(calc(var(--rot, 0deg) + 18deg)) scale(0.96, 1.05);
+  }
+  68% {
+    transform: translateY(2px) rotate(calc(var(--rot, 0deg) - 8deg)) scale(1.05, 0.95);
+  }
+  81% {
+    transform: translateY(-9px) rotate(calc(var(--rot, 0deg) + 5deg)) scale(0.99, 1.02);
+  }
+  92% {
+    transform: translateY(1px) rotate(calc(var(--rot, 0deg) - 2deg)) scale(1.02, 0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(var(--rot, 0deg)) scale(1);
+  }
+}
+
+@keyframes dieBounceShadow {
+  0%   { opacity: 0.15; transform: scale(0.45); }
+  34%  { opacity: 0.55; transform: scale(1.12); }
+  52%  { opacity: 0.25; transform: scale(0.68); }
+  68%  { opacity: 0.5;  transform: scale(1.06); }
+  81%  { opacity: 0.32; transform: scale(0.85); }
+  100% { opacity: 0.42; transform: scale(1); }
+}
+
+/* Shared Hi-Lo Statistics Panel */
+.ratio-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
+.ratio-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  gap: 2px;
+}
+
+.ratio-seg {
+  height: 100%;
+  transition: width 320ms var(--ease);
+}
+
+.ratio-seg.seg-low {
+  background-color: var(--positive);
+}
+
+.ratio-seg.seg-11 {
+  background-color: #e5c47a;
+}
+
+.ratio-seg.seg-high {
+  background-color: var(--negative);
+}
+
+.face-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.face-stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-deep);
+  border: 1px solid var(--border-hairline);
+}
+
+.face-stat-cell.hot {
+  border-color: rgba(229, 196, 122, 0.5);
+  background-color: rgba(229, 196, 122, 0.08);
+}
+
+.face-stat-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.face-stat-bar span {
+  display: block;
+  height: 100%;
+  background-color: var(--text-secondary);
+  transition: width 300ms var(--ease);
+}
+
+.face-stat-cell.hot .face-stat-bar span {
+  background-color: #e5c47a;
+}
+
+.face-stat-num {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.face-stat-cell.hot .face-stat-num {
+  color: #ebd08f;
+}
+
+/* Shared Round History List */
+.round-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.round-hist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-deep);
+  border: 1px solid var(--border-hairline);
+}
+
+.round-hist-dice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.round-hist-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .face-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
