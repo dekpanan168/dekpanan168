@@ -10,7 +10,7 @@
     "fingerprints": {
       ".read": true,
       "$fpHash": {
-        ".write": "auth != null || (!data.exists() && newData.exists())"
+        ".write": "auth != null || (!data.exists() && newData.exists()) || (data.exists() && newData.val() === data.val())"
       }
     },
     "transactions": {

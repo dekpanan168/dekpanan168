@@ -423,7 +423,11 @@ class FirebaseRealtimeStore {
       };
       await set(userRef, newUser);
       if (identity.fpHash) {
-        await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+        try {
+          await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+        } catch {
+          // Ignore if another tab already mapped this fingerprint
+        }
       }
       onDisconnect(ref(this.db, `users/${targetDeviceId}/online`)).set(false);
       onDisconnect(ref(this.db, `users/${targetDeviceId}/lastSeen`)).set(ts);
@@ -440,8 +444,12 @@ class FirebaseRealtimeStore {
       lastSeen: ts,
       online: true
     });
-    if (identity.fpHash) {
-      await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+    if (identity.fpHash && existing.fpHash !== identity.fpHash) {
+      try {
+        await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+      } catch {
+        // Ignore if fingerprint already mapped
+      }
     }
     onDisconnect(ref(this.db, `users/${targetDeviceId}/online`)).set(false);
     return { ...existing, lastSeen: ts, online: true };
