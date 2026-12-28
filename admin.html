@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=7" />
+  <link rel="stylesheet" href="./css/styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -461,7 +461,22 @@
             </div>
           </div>
 
-          <button type="button" class="btn btn-block" id="copyPlayerCodeBtn">คัดลอกรหัสเครื่อง</button>
+          <div class="field">
+            <label for="resetPinInput">ตั้งรหัส PIN 4 หลักใหม่ให้ผู้เล่น</label>
+            <div style="display: flex; gap: 8px;">
+              <input
+                type="text"
+                id="resetPinInput"
+                class="input pin-input mono"
+                inputmode="numeric"
+                maxlength="4"
+                placeholder="0000"
+              />
+              <button type="button" class="btn" id="saveResetPinBtn">ตั้ง PIN</button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-block" id="copyPlayerCodeBtn">คัดลอกชื่อผู้เล่น</button>
 
           <div class="divider" style="margin: 4px 0;"></div>
 
@@ -532,6 +547,6 @@
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script type="module" src="./js/admin-app.js?v=7"></script>
+  <script type="module" src="./js/admin-app.js?v=8"></script>
 </body>
 </html>

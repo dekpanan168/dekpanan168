@@ -22,6 +22,28 @@ function makeTxId() {
   return `TX-${Date.now()}-${rand}`;
 }
 
+export async function buildAccountId(username) {
+  const clean = String(username || '').trim();
+  const digest = await sha256Hex(`user:${clean.toLowerCase()}`);
+  return `ACC-${digest.slice(0, 16).toUpperCase()}`;
+}
+
+export async function hashPlayerPin(accountId, pin) {
+  return sha256Hex(`pin:${accountId}:${String(pin || '').trim()}`);
+}
+
+export function validateUsernameAndPin(username, pin) {
+  const cleanUser = String(username || '').trim();
+  const cleanPin = String(pin || '').trim();
+  if (cleanUser.length < 2 || cleanUser.length > 24) {
+    throw new Error('ชื่อผู้ใช้ต้องมีความยาว 2–24 ตัวอักษร');
+  }
+  if (!/^\d{4}$/.test(cleanPin)) {
+    throw new Error('รหัส PIN ต้องเป็นตัวเลข 4 หลัก (เช่น 1234)');
+  }
+  return { cleanUser, cleanPin };
+}
+
 /* ==========================================================================
    LOCAL REALTIME ADAPTER (No backend needed for immediate local testing)
    ========================================================================== */
@@ -98,6 +120,91 @@ class LocalRealtimeStore {
         console.error('Local listener error:', err);
       }
     }
+  }
+
+  async registerPlayerAccount({ username, pin, deviceInfo }) {
+    const { cleanUser, cleanPin } = validateUsernameAndPin(username, pin);
+    const accountId = await buildAccountId(cleanUser);
+    const pinHash = await hashPlayerPin(accountId, cleanPin);
+    const db = this._readDB();
+
+    if (db.users[accountId]) {
+      throw new Error('ชื่อผู้ใช้นี้มีคนใช้แล้ว กรุณาใช้ชื่ออื่น หรือสลับไปเข้าสู่ระบบ');
+    }
+
+    const ts = nowMs();
+    const newUser = {
+      deviceId: accountId,
+      username: cleanUser,
+      playerName: cleanUser,
+      nickname: '',
+      pinHash,
+      credits: 0,
+      totalAdded: 0,
+      totalSubtracted: 0,
+      txCount: 0,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      deviceLabel: deviceInfo.deviceLabel,
+      createdAt: ts,
+      lastSeen: ts,
+      online: true
+    };
+    db.users[accountId] = newUser;
+    this._writeDB(db);
+    return newUser;
+  }
+
+  async loginPlayerAccount({ username, pin, deviceInfo }) {
+    const { cleanUser, cleanPin } = validateUsernameAndPin(username, pin);
+    const accountId = await buildAccountId(cleanUser);
+    const pinHash = await hashPlayerPin(accountId, cleanPin);
+    const db = this._readDB();
+    const user = db.users[accountId];
+
+    if (!user) {
+      throw new Error('ไม่พบบัญชีนี้ กรุณาตรวจสอบชื่อผู้ใช้ หรือสร้างบัญชีใหม่');
+    }
+    if (!user.pinHash || user.pinHash !== pinHash) {
+      throw new Error('รหัส PIN 4 หลักไม่ถูกต้อง');
+    }
+
+    const ts = nowMs();
+    user.deviceType = deviceInfo.deviceType;
+    user.os = deviceInfo.os;
+    user.browser = deviceInfo.browser;
+    user.deviceLabel = deviceInfo.deviceLabel;
+    user.lastSeen = ts;
+    user.online = true;
+    this._writeDB(db);
+    return user;
+  }
+
+  async restorePlayerAccount(accountId, deviceInfo) {
+    if (!accountId) return null;
+    const db = this._readDB();
+    const user = db.users[accountId];
+    if (!user) return null;
+    user.deviceType = deviceInfo.deviceType;
+    user.os = deviceInfo.os;
+    user.browser = deviceInfo.browser;
+    user.deviceLabel = deviceInfo.deviceLabel;
+    user.lastSeen = nowMs();
+    user.online = true;
+    this._writeDB(db);
+    return user;
+  }
+
+  async resetPlayerPin(accountId, newPin) {
+    const cleanPin = String(newPin || '').trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      throw new Error('รหัส PIN ใหม่ต้องเป็นตัวเลข 4 หลัก');
+    }
+    const db = this._readDB();
+    if (!db.users[accountId]) throw new Error('ไม่พบบัญชีนี้');
+    db.users[accountId].pinHash = await hashPlayerPin(accountId, cleanPin);
+    this._writeDB(db);
   }
 
   async registerOrRestoreUser(identity) {
@@ -573,6 +680,103 @@ class FirebaseRealtimeStore {
         // Ignore
       }
     }
+  }
+
+  async registerPlayerAccount({ username, pin, deviceInfo }) {
+    const { cleanUser, cleanPin } = validateUsernameAndPin(username, pin);
+    const accountId = await buildAccountId(cleanUser);
+    const pinHash = await hashPlayerPin(accountId, cleanPin);
+    const { ref, get, set, onDisconnect } = this.fbDbMod;
+    const userRef = ref(this.db, `users/${accountId}`);
+
+    const snap = await get(userRef);
+    if (snap.exists()) {
+      throw new Error('ชื่อผู้ใช้นี้มีคนใช้แล้ว กรุณาใช้ชื่ออื่น หรือสลับไปเข้าสู่ระบบ');
+    }
+
+    const ts = nowMs();
+    const newUser = {
+      deviceId: accountId,
+      username: cleanUser,
+      playerName: cleanUser,
+      nickname: '',
+      pinHash,
+      credits: 0,
+      totalAdded: 0,
+      totalSubtracted: 0,
+      txCount: 0,
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      deviceLabel: deviceInfo.deviceLabel,
+      createdAt: ts,
+      lastSeen: ts,
+      online: true
+    };
+
+    await set(userRef, newUser);
+    onDisconnect(ref(this.db, `users/${accountId}/online`)).set(false);
+    return newUser;
+  }
+
+  async loginPlayerAccount({ username, pin, deviceInfo }) {
+    const { cleanUser, cleanPin } = validateUsernameAndPin(username, pin);
+    const accountId = await buildAccountId(cleanUser);
+    const pinHash = await hashPlayerPin(accountId, cleanPin);
+    const { ref, get, update, onDisconnect } = this.fbDbMod;
+    const userRef = ref(this.db, `users/${accountId}`);
+
+    const snap = await get(userRef);
+    if (!snap.exists()) {
+      throw new Error('ไม่พบบัญชีนี้ กรุณาตรวจสอบชื่อผู้ใช้ หรือสร้างบัญชีใหม่');
+    }
+    const existing = snap.val();
+    if (!existing.pinHash || existing.pinHash !== pinHash) {
+      throw new Error('รหัส PIN 4 หลักไม่ถูกต้อง');
+    }
+
+    const ts = nowMs();
+    await update(userRef, {
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      deviceLabel: deviceInfo.deviceLabel,
+      lastSeen: ts,
+      online: true
+    });
+    onDisconnect(ref(this.db, `users/${accountId}/online`)).set(false);
+    return { ...existing, deviceLabel: deviceInfo.deviceLabel, lastSeen: ts, online: true };
+  }
+
+  async restorePlayerAccount(accountId, deviceInfo) {
+    if (!accountId) return null;
+    const { ref, get, update, onDisconnect } = this.fbDbMod;
+    const userRef = ref(this.db, `users/${accountId}`);
+    const snap = await get(userRef);
+    if (!snap.exists()) return null;
+
+    const existing = snap.val();
+    const ts = nowMs();
+    await update(userRef, {
+      deviceType: deviceInfo.deviceType,
+      os: deviceInfo.os,
+      browser: deviceInfo.browser,
+      deviceLabel: deviceInfo.deviceLabel,
+      lastSeen: ts,
+      online: true
+    });
+    onDisconnect(ref(this.db, `users/${accountId}/online`)).set(false);
+    return { ...existing, deviceLabel: deviceInfo.deviceLabel, lastSeen: ts, online: true };
+  }
+
+  async resetPlayerPin(accountId, newPin) {
+    const cleanPin = String(newPin || '').trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      throw new Error('รหัส PIN ใหม่ต้องเป็นตัวเลข 4 หลัก');
+    }
+    const { ref, update } = this.fbDbMod;
+    const pinHash = await hashPlayerPin(accountId, cleanPin);
+    await update(ref(this.db, `users/${accountId}`), { pinHash });
   }
 
   async registerOrRestoreUser(identity) {

@@ -108,6 +108,8 @@ const els = {
   // Manage Pane
   nicknameInput: document.getElementById('nicknameInput'),
   saveNicknameBtn: document.getElementById('saveNicknameBtn'),
+  resetPinInput: document.getElementById('resetPinInput'),
+  saveResetPinBtn: document.getElementById('saveResetPinBtn'),
   copyPlayerCodeBtn: document.getElementById('copyPlayerCodeBtn'),
   manageDeviceId: document.getElementById('manageDeviceId'),
   manageDeviceLabel: document.getElementById('manageDeviceLabel'),
@@ -853,6 +855,30 @@ function setupEvents() {
       showToast(err.message || 'บันทึกไม่สำเร็จ', 'danger');
     }
   });
+
+  if (els.resetPinInput) {
+    els.resetPinInput.addEventListener('input', () => {
+      els.resetPinInput.value = els.resetPinInput.value.replace(/\D/g, '').slice(0, 4);
+    });
+  }
+
+  if (els.saveResetPinBtn) {
+    els.saveResetPinBtn.addEventListener('click', async () => {
+      if (!selectedDeviceId) return;
+      const newPin = els.resetPinInput.value.trim();
+      if (!/^\d{4}$/.test(newPin)) {
+        showToast('กรุณากรอก PIN ตัวเลข 4 หลัก', 'warning');
+        return;
+      }
+      try {
+        await store.resetPlayerPin(selectedDeviceId, newPin);
+        els.resetPinInput.value = '';
+        showToast(`ตั้งรหัส PIN ใหม่เป็น ${newPin} เรียบร้อยแล้ว`, 'success');
+      } catch (err) {
+        showToast(err.message || 'ตั้ง PIN ไม่สำเร็จ', 'danger');
+      }
+    });
+  }
 
   els.copyPlayerCodeBtn.addEventListener('click', async () => {
     const user = allUsers.find((u) => u.deviceId === selectedDeviceId);

@@ -1,9 +1,10 @@
 /**
- * หน้าผู้ใช้งานทั่วไป (Lobby เลือกเกม + ตั้งชื่อก่อนเข้าเล่น + ไฮโลสด + รูเล็ตสด + กระเป๋าเครดิต)
+ * หน้าผู้ใช้งานทั่วไป (สร้างบัญชี/เข้าสู่ระบบด้วย ชื่อผู้ใช้ + PIN 4 หลัก + Lobby + ไฮโล + รูเล็ต)
+ * - ไม่ล็อคเครื่อง: ออกจากระบบและสลับบัญชีบน PC/Mobile ได้อิสระ
  */
 
 import { APP_CONFIG } from './config.js';
-import { getOrCreateDeviceIdentity } from './device-lock.js';
+import { detectDeviceInfo, getOrCreateDeviceIdentity } from './device-lock.js';
 import {
   getStore,
   getDisplayName,
@@ -14,19 +15,31 @@ import {
 import { initHiLoGame } from './hilo-game.js';
 import { initRouletteGame } from './roulette-game.js';
 
+const PLAYER_SESSION_KEY = 'dpn_player_session_v1';
+
 const els = {
   appTitle: document.getElementById('appTitle'),
   headerPlayerName: document.getElementById('headerPlayerName'),
   modeBanner: document.getElementById('modeBanner'),
   liveBadge: document.getElementById('liveBadge'),
+  playerLogoutBtn: document.getElementById('playerLogoutBtn'),
 
-  // Name Gate
-  nameGateView: document.getElementById('nameGateView'),
-  gateUserCode: document.getElementById('gateUserCode'),
-  nameGateForm: document.getElementById('nameGateForm'),
-  playerNameInput: document.getElementById('playerNameInput'),
-  nameGateError: document.getElementById('nameGateError'),
-  nameGateSubmitBtn: document.getElementById('nameGateSubmitBtn'),
+  // Auth Gate (Login / Register with Username + 4-digit PIN)
+  authGateView: document.getElementById('authGateView'),
+  authTitle: document.getElementById('authTitle'),
+  authSubtitle: document.getElementById('authSubtitle'),
+  authTabs: Array.from(document.querySelectorAll('[data-auth-tab]')),
+  authError: document.getElementById('authError'),
+  playerLoginForm: document.getElementById('playerLoginForm'),
+  loginUsernameInput: document.getElementById('loginUsernameInput'),
+  loginPinInput: document.getElementById('loginPinInput'),
+  loginSubmitBtn: document.getElementById('loginSubmitBtn'),
+  playerRegisterForm: document.getElementById('playerRegisterForm'),
+  regUsernameInput: document.getElementById('regUsernameInput'),
+  regPinInput: document.getElementById('regPinInput'),
+  regPinConfirmInput: document.getElementById('regPinConfirmInput'),
+  regSubmitBtn: document.getElementById('regSubmitBtn'),
+  togglePinBtns: Array.from(document.querySelectorAll('[data-toggle-pin]')),
 
   // Main View & Navigation
   playerMainView: document.getElementById('playerMainView'),
@@ -50,9 +63,9 @@ const els = {
 
   // Wallet & History
   walletPlayerName: document.getElementById('walletPlayerName'),
+  walletLogoutBtn: document.getElementById('walletLogoutBtn'),
   userCode: document.getElementById('userCode'),
   deviceTypeLabel: document.getElementById('deviceTypeLabel'),
-  deviceLockText: document.getElementById('deviceLockText'),
   totalAdded: document.getElementById('totalAdded'),
   totalSubtracted: document.getElementById('totalSubtracted'),
   historySubtitle: document.getElementById('historySubtitle'),
@@ -63,8 +76,9 @@ const els = {
 };
 
 let store = null;
+let deviceInfo = detectDeviceInfo();
 let currentUser = null;
-let activeDeviceId = null;
+let activeAccountId = null;
 let activeView = 'lobby';
 let lastKnownBalance = null;
 let isGameSettling = false;
@@ -72,6 +86,8 @@ let allTransactions = [];
 let activeFilter = 'all';
 let deltaTimer = null;
 let flashTimer = null;
+let gamesInitialized = false;
+let heartbeatTimer = null;
 
 function showToast(message, type = 'success') {
   const toast = document.createElement('div');
@@ -79,6 +95,38 @@ function showToast(message, type = 'success') {
   toast.textContent = message;
   els.toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), 3200);
+}
+
+function setAuthError(msg) {
+  if (!msg) {
+    els.authError.style.display = 'none';
+    els.authError.textContent = '';
+    return;
+  }
+  els.authError.textContent = msg;
+  els.authError.style.display = 'block';
+}
+
+function switchAuthTab(tabName) {
+  setAuthError('');
+  for (const t of els.authTabs) {
+    const active = t.dataset.authTab === tabName;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', String(active));
+  }
+  if (tabName === 'register') {
+    els.authTitle.textContent = 'สร้างบัญชีผู้เล่นใหม่';
+    els.authSubtitle.textContent = 'ตั้งชื่อผู้ใช้ง่ายๆ พร้อมรหัส PIN 4 หลัก';
+    els.playerLoginForm.style.display = 'none';
+    els.playerRegisterForm.style.display = 'flex';
+    els.regUsernameInput.focus();
+  } else {
+    els.authTitle.textContent = 'เข้าสู่ระบบผู้เล่น';
+    els.authSubtitle.textContent = 'ใช้ชื่อผู้ใช้และรหัส PIN 4 หลัก สลับเครื่องเล่นได้อิสระ';
+    els.playerRegisterForm.style.display = 'none';
+    els.playerLoginForm.style.display = 'flex';
+    els.loginUsernameInput.focus();
+  }
 }
 
 function switchView(viewName) {
@@ -129,18 +177,6 @@ function animateBalanceChange(prev, next, suppressAdminToast = false) {
   }
 }
 
-function updateGateVisibility(user) {
-  const hasName = Boolean(user && (user.playerName || user.nickname));
-  if (!hasName) {
-    els.gateUserCode.textContent = user ? user.username : '-';
-    els.nameGateView.style.display = 'grid';
-    els.playerMainView.style.display = 'none';
-  } else {
-    els.nameGateView.style.display = 'none';
-    els.playerMainView.style.display = 'flex';
-  }
-}
-
 function renderUser(user) {
   if (!user) return;
   const nextBalance = Number(user.credits || 0);
@@ -157,14 +193,10 @@ function renderUser(user) {
   els.stripUserCode.textContent = user.username;
   els.walletPlayerName.textContent = name;
   els.creditBalance.textContent = formatNumber(nextBalance);
-  els.userCode.textContent = user.username;
-  els.deviceTypeLabel.textContent = user.deviceLabel || '-';
-  els.deviceLockText.textContent =
-    user.deviceType === 'mobile' ? 'ล็อคมือถือนี้แล้ว' : 'ล็อค PC นี้แล้ว';
+  els.userCode.textContent = user.deviceId;
+  els.deviceTypeLabel.textContent = user.deviceLabel || deviceInfo.deviceLabel;
   els.totalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
   els.totalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
-
-  updateGateVisibility(user);
 }
 
 function renderHistory() {
@@ -176,7 +208,7 @@ function renderHistory() {
   els.historySubtitle.textContent =
     allTransactions.length > 0
       ? `${allTransactions.length.toLocaleString('th-TH')} รายการ`
-      : 'แสดงรายการเฉพาะอุปกรณ์ที่ล็อคอยู่';
+      : 'แสดงรายการเพิ่ม/ลดและผลเกมทั้งหมด';
 
   if (filtered.length === 0) {
     els.historyList.innerHTML = `
@@ -220,12 +252,11 @@ function renderHistory() {
 }
 
 async function copyUserCode() {
-  if (!currentUser || !currentUser.username) return;
-  const label = getDisplayName(currentUser);
-  const copyText = currentUser.username;
+  if (!currentUser) return;
+  const copyText = getDisplayName(currentUser);
   try {
     await navigator.clipboard.writeText(copyText);
-    showToast(`คัดลอกรหัส ${copyText} (${label}) แล้ว`, 'success');
+    showToast(`คัดลอกชื่อผู้ใช้ "${copyText}" แล้ว`, 'success');
   } catch {
     const temp = document.createElement('textarea');
     temp.value = copyText;
@@ -235,7 +266,7 @@ async function copyUserCode() {
     temp.select();
     document.execCommand('copy');
     temp.remove();
-    showToast(`คัดลอกรหัส ${copyText} แล้ว`, 'success');
+    showToast(`คัดลอกชื่อผู้ใช้ "${copyText}" แล้ว`, 'success');
   }
 }
 
@@ -253,43 +284,168 @@ function updateLobbyBadge(el, { phase, remainingSec }, activeLabel) {
   }
 }
 
-function setupEvents() {
-  els.copyCodeBtn.addEventListener('click', copyUserCode);
+async function handlePlayerLogout() {
+  try {
+    if (activeAccountId) {
+      await store.updateUserPresence(activeAccountId, false);
+    }
+  } catch {
+    // Ignore
+  }
+  localStorage.removeItem(PLAYER_SESSION_KEY);
+  window.location.reload();
+}
 
-  els.nameGateForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    els.nameGateError.style.display = 'none';
-    const name = els.playerNameInput.value.trim();
-    if (!name) {
-      els.nameGateError.textContent = 'กรุณากรอกชื่อผู้เล่นก่อนเข้าใช้งาน';
-      els.nameGateError.style.display = 'block';
+function enterPlayerApp(user) {
+  activeAccountId = user.deviceId;
+  localStorage.setItem(PLAYER_SESSION_KEY, activeAccountId);
+
+  els.authGateView.style.display = 'none';
+  els.playerMainView.style.display = 'flex';
+  els.playerLogoutBtn.style.display = 'inline-flex';
+  renderUser(user);
+
+  const settleHandler = async ({ totalBet, totalPayout, summaryNote }) => {
+    isGameSettling = true;
+    try {
+      await store.settleGameRound({
+        deviceId: activeAccountId,
+        totalBet,
+        totalPayout,
+        summaryNote
+      });
+    } finally {
+      setTimeout(() => {
+        isGameSettling = false;
+      }, 300);
+    }
+  };
+
+  if (!gamesInitialized) {
+    gamesInitialized = true;
+    initHiLoGame({
+      store,
+      deviceId: activeAccountId,
+      getBalance: () => Number(currentUser ? currentUser.credits : 0),
+      onSettleRound: settleHandler,
+      showToast,
+      isVisible: () => activeView === 'hilo',
+      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyHiloStatus, st, 'กำลังเขย่า')
+    });
+
+    initRouletteGame({
+      store,
+      deviceId: activeAccountId,
+      getBalance: () => Number(currentUser ? currentUser.credits : 0),
+      onSettleRound: settleHandler,
+      showToast,
+      isVisible: () => activeView === 'roulette',
+      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyRouletteStatus, st, 'กำลังหมุน')
+    });
+  }
+
+  store.subscribeUser(activeAccountId, (updatedUser) => {
+    if (!updatedUser) {
+      localStorage.removeItem(PLAYER_SESSION_KEY);
+      showToast('บัญชีนี้ถูกรีเซ็ตโดยแอดมิน กรุณาเข้าสู่ระบบหรือสร้างบัญชีใหม่', 'warning');
+      setTimeout(() => window.location.reload(), 1200);
       return;
     }
+    renderUser(updatedUser);
+  });
 
-    els.nameGateSubmitBtn.disabled = true;
+  store.subscribeDeviceTransactions(activeAccountId, (txList) => {
+    allTransactions = txList;
+    renderHistory();
+  });
+
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && activeAccountId) {
+      store.updateUserPresence(activeAccountId, true).catch(() => {});
+    }
+  }, 15_000);
+}
+
+function setupEvents() {
+  els.copyCodeBtn.addEventListener('click', copyUserCode);
+  els.playerLogoutBtn.addEventListener('click', handlePlayerLogout);
+  els.walletLogoutBtn.addEventListener('click', handlePlayerLogout);
+
+  // Restrict PIN inputs strictly to digits 0-9 (max 4)
+  for (const pinEl of [els.loginPinInput, els.regPinInput, els.regPinConfirmInput]) {
+    pinEl.addEventListener('input', () => {
+      pinEl.value = pinEl.value.replace(/\D/g, '').slice(0, 4);
+    });
+  }
+
+  // Toggle show/hide PIN
+  for (const btn of els.togglePinBtns) {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.togglePin);
+      if (!target) return;
+      target.type = target.type === 'password' ? 'text' : 'password';
+    });
+  }
+
+  // Switch Login / Register tabs
+  for (const tab of els.authTabs) {
+    tab.addEventListener('click', () => switchAuthTab(tab.dataset.authTab));
+  }
+
+  // Login submit
+  els.playerLoginForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const username = els.loginUsernameInput.value.trim();
+    const pin = els.loginPinInput.value.trim();
+
+    els.loginSubmitBtn.disabled = true;
     try {
-      await store.setPlayerName(activeDeviceId, name);
-      if (currentUser) {
-        currentUser = { ...currentUser, playerName: name };
-        renderUser(currentUser);
-      }
-      showToast(`ยินดีต้อนรับ ${name}`, 'success');
+      const user = await store.loginPlayerAccount({ username, pin, deviceInfo });
+      enterPlayerApp(user);
+      showToast(`ยินดีต้อนรับกลับ ${getDisplayName(user)}`, 'success');
     } catch (err) {
-      els.nameGateError.textContent = err.message || 'ไม่สามารถบันทึกชื่อได้';
-      els.nameGateError.style.display = 'block';
+      setAuthError(err.message || 'เข้าสู่ระบบไม่สำเร็จ');
     } finally {
-      els.nameGateSubmitBtn.disabled = false;
+      els.loginSubmitBtn.disabled = false;
     }
   });
 
+  // Register submit
+  els.playerRegisterForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const username = els.regUsernameInput.value.trim();
+    const pin = els.regPinInput.value.trim();
+    const confirmPin = els.regPinConfirmInput.value.trim();
+
+    if (pin !== confirmPin) {
+      setAuthError('รหัส PIN 4 หลักทั้งสองช่องไม่ตรงกัน');
+      return;
+    }
+
+    els.regSubmitBtn.disabled = true;
+    try {
+      const user = await store.registerPlayerAccount({ username, pin, deviceInfo });
+      enterPlayerApp(user);
+      showToast(`สร้างบัญชี "${getDisplayName(user)}" สำเร็จ`, 'success');
+    } catch (err) {
+      setAuthError(err.message || 'สร้างบัญชีไม่สำเร็จ');
+    } finally {
+      els.regSubmitBtn.disabled = false;
+    }
+  });
+
+  // Main navigation & game views
   for (const tab of els.viewTabs) {
     tab.addEventListener('click', () => switchView(tab.dataset.viewTab));
   }
-
   for (const btn of els.openViewBtns) {
     btn.addEventListener('click', () => switchView(btn.dataset.openView));
   }
 
+  // History filters
   for (const tab of els.filterTabs) {
     tab.addEventListener('click', () => {
       activeFilter = tab.dataset.filter || 'all';
@@ -301,6 +457,19 @@ function setupEvents() {
       renderHistory();
     });
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (activeAccountId) {
+      store.updateUserPresence(activeAccountId, document.visibilityState === 'visible').catch(() => {});
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    clearInterval(heartbeatTimer);
+    if (activeAccountId) {
+      store.updateUserPresence(activeAccountId, false).catch(() => {});
+    }
+  });
 }
 
 async function bootstrap() {
@@ -309,6 +478,7 @@ async function bootstrap() {
   setupEvents();
 
   els.playerMainView.style.display = 'none';
+  els.authGateView.style.display = 'none';
 
   try {
     store = await getStore();
@@ -320,102 +490,39 @@ async function bootstrap() {
         '<span class="status-dot online" aria-hidden="true"></span><span>Cloud สด</span>';
     }
 
-    const identity = await getOrCreateDeviceIdentity();
-    // ถ้าเครื่องนี้เพิ่งสลับมาจากหน้าแอดมิน ให้ปลดล็อคและออกจากระบบแอดมินอัตโนมัติทันที
+    // ถ้าเครื่องนี้เพิ่งสลับมาจากหน้าแอดมิน ให้ปลดล็อคแอดมินอัตโนมัติทันที
     try {
+      const devIdentity = await getOrCreateDeviceIdentity();
       const adminFlag = sessionStorage.getItem('dpn_admin_logged_in_v1');
       const curAdmin = await store.getAdminSession();
-      if (adminFlag === identity.deviceId || (curAdmin && curAdmin.deviceId === identity.deviceId)) {
+      if (adminFlag === devIdentity.deviceId || (curAdmin && curAdmin.deviceId === devIdentity.deviceId)) {
         sessionStorage.removeItem('dpn_admin_logged_in_v1');
-        await store.releaseAdminSession(identity.deviceId);
+        await store.releaseAdminSession(devIdentity.deviceId);
       }
     } catch {
       // Ignore
     }
 
-    const user = await store.registerOrRestoreUser(identity);
-    activeDeviceId = user.deviceId;
-    renderUser(user);
-
-    const settleHandler = async ({ totalBet, totalPayout, summaryNote }) => {
-      isGameSettling = true;
-      try {
-        await store.settleGameRound({
-          deviceId: activeDeviceId,
-          totalBet,
-          totalPayout,
-          summaryNote
-        });
-      } finally {
-        setTimeout(() => {
-          isGameSettling = false;
-        }, 300);
-      }
-    };
-
-    // Initialize Hi-Lo Live Loop
-    initHiLoGame({
-      store,
-      deviceId: activeDeviceId,
-      getBalance: () => Number(currentUser ? currentUser.credits : 0),
-      onSettleRound: settleHandler,
-      showToast,
-      isVisible: () => activeView === 'hilo',
-      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyHiloStatus, st, 'กำลังเขย่า')
-    });
-
-    // Initialize Roulette Live Loop
-    initRouletteGame({
-      store,
-      deviceId: activeDeviceId,
-      getBalance: () => Number(currentUser ? currentUser.credits : 0),
-      onSettleRound: settleHandler,
-      showToast,
-      isVisible: () => activeView === 'roulette',
-      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyRouletteStatus, st, 'กำลังหมุน')
-    });
-
-    store.subscribeUser(activeDeviceId, async (updatedUser) => {
-      if (!updatedUser) {
-        const freshIdentity = await getOrCreateDeviceIdentity();
-        const recreated = await store.registerOrRestoreUser(freshIdentity);
-        activeDeviceId = recreated.deviceId;
-        lastKnownBalance = Number(recreated.credits || 0);
-        renderUser(recreated);
-        showToast('แอดมินรีเซ็ตเครื่องนี้แล้ว กรุณาตั้งชื่อใหม่อีกครั้ง', 'warning');
+    // พยายามกู้คืนบัญชีที่ล็อกอินค้างไว้ในเครื่องนี้
+    const savedAccountId = localStorage.getItem(PLAYER_SESSION_KEY);
+    if (savedAccountId) {
+      const restored = await store.restorePlayerAccount(savedAccountId, deviceInfo);
+      if (restored) {
+        enterPlayerApp(restored);
         return;
       }
-      renderUser(updatedUser);
-    });
+      localStorage.removeItem(PLAYER_SESSION_KEY);
+    }
 
-    store.subscribeDeviceTransactions(activeDeviceId, (txList) => {
-      allTransactions = txList;
-      renderHistory();
-    });
-
-    const heartbeat = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        store.updateUserPresence(activeDeviceId, true).catch(() => {});
-      }
-    }, 15_000);
-
-    document.addEventListener('visibilitychange', () => {
-      store.updateUserPresence(activeDeviceId, document.visibilityState === 'visible').catch(() => {});
-    });
-
-    window.addEventListener('pagehide', () => {
-      clearInterval(heartbeat);
-      store.updateUserPresence(activeDeviceId, false).catch(() => {});
-    });
+    // ยังไม่ได้ล็อกอิน -> แสดงหน้าเข้าสู่ระบบ / สร้างบัญชี
+    els.headerPlayerName.textContent = 'เข้าสู่ระบบ / สมัครบัญชี';
+    els.authGateView.style.display = 'grid';
+    els.loginUsernameInput.focus();
   } catch (err) {
     console.error(err);
-    els.playerMainView.style.display = 'flex';
     els.headerPlayerName.textContent = 'เชื่อมต่อไม่สำเร็จ';
-    els.views.lobby.innerHTML = `
-      <div class="alert-box">
-        ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ${escapeHtml(err.message || err)}
-      </div>
-    `;
+    els.authGateView.style.display = 'grid';
+    setAuthError(`ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ${err.message || err}`);
   }
 }
 

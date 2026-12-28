@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=7" />
+  <link rel="stylesheet" href="./css/styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -35,41 +35,125 @@
           <span class="status-dot online" aria-hidden="true"></span>
           <span>สด</span>
         </span>
+        <button type="button" class="btn btn-sm btn-ghost" id="playerLogoutBtn" style="display: none;">ออก</button>
         <a href="./admin.html" class="btn btn-sm btn-ghost">แอดมิน</a>
       </div>
     </div>
   </header>
 
-  <!-- FIRST-TIME NAME GATE (ตั้งชื่อก่อนเข้าเล่น) -->
-  <section id="nameGateView" class="login-shell" style="display: none;">
+  <!-- PLAYER AUTH GATE (เข้าสู่ระบบ / สร้างบัญชีด้วย ชื่อผู้ใช้ + PIN 4 หลัก) -->
+  <section id="authGateView" class="login-shell" style="display: none;">
     <div class="surface login-card stack-md">
       <div>
-        <h1 class="surface-title" style="font-size: 20px;">ตั้งชื่อผู้เล่นก่อนเข้าเล่น</h1>
-        <p class="surface-meta" style="margin-top: 4px;">ชื่อนี้จะแสดงบนหน้าแอดมินและผูกติดกับเครื่องนี้</p>
+        <h1 class="surface-title" style="font-size: 20px;" id="authTitle">เข้าสู่ระบบผู้เล่น</h1>
+        <p class="surface-meta" style="margin-top: 4px;" id="authSubtitle">ใช้ชื่อผู้ใช้และรหัส PIN 4 หลัก สลับเครื่องเล่นได้อิสระ</p>
       </div>
 
-      <div class="notice-bar" style="padding: 10px 12px;">
-        <span class="text-muted" style="font-size: 12px;">รหัสเครื่องของคุณ</span>
-        <span class="mono" style="font-size: 13px; color: var(--text-primary);" id="gateUserCode">-</span>
+      <div class="segmented" style="width: 100%;" role="tablist" aria-label="เลือกเข้าสู่ระบบหรือสร้างบัญชี">
+        <button type="button" class="seg-btn active" style="flex: 1;" data-auth-tab="login" role="tab" aria-selected="true">เข้าสู่ระบบ</button>
+        <button type="button" class="seg-btn" style="flex: 1;" data-auth-tab="register" role="tab" aria-selected="false">สร้างบัญชีใหม่</button>
       </div>
 
-      <form id="nameGateForm" class="stack-md" novalidate>
+      <div id="authError" class="alert-box" style="display: none;" role="alert"></div>
+
+      <!-- LOGIN FORM -->
+      <form id="playerLoginForm" class="stack-md" novalidate>
         <div class="field">
-          <label for="playerNameInput">ชื่อผู้เล่น</label>
+          <label for="loginUsernameInput">ชื่อผู้ใช้</label>
           <input
             type="text"
-            id="playerNameInput"
-            class="input input-lg"
-            maxlength="30"
-            placeholder="เช่น ก้อง, พี่บอย, โต๊ะ 1"
-            autocomplete="nickname"
+            id="loginUsernameInput"
+            class="input"
+            maxlength="24"
+            placeholder="เช่น ก้อง, boy99"
+            autocomplete="username"
             required
           />
-          <div id="nameGateError" class="field-error" style="display: none;" role="alert"></div>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block" id="nameGateSubmitBtn" style="min-height: 46px;">
-          บันทึกชื่อและเข้าเล่น
+        <div class="field">
+          <label for="loginPinInput">รหัส PIN 4 หลัก</label>
+          <div class="input-group">
+            <input
+              type="password"
+              id="loginPinInput"
+              class="input pin-input mono"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              maxlength="4"
+              placeholder="••••"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" class="btn btn-ghost btn-icon input-group-action" data-toggle-pin="loginPinInput" aria-label="แสดงหรือซ่อน PIN">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn" style="min-height: 46px;">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="playerRegisterForm" class="stack-md" style="display: none;" novalidate>
+        <div class="field">
+          <label for="regUsernameInput">ตั้งชื่อผู้ใช้ (ตั้งอะไรก็ได้ 2–24 ตัวอักษร)</label>
+          <input
+            type="text"
+            id="regUsernameInput"
+            class="input"
+            maxlength="24"
+            placeholder="เช่น ก้อง, พี่บอย, boy99"
+            autocomplete="username"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="regPinInput">ตั้งรหัส PIN 4 หลัก (ตัวเลขเท่านั้น)</label>
+          <div class="input-group">
+            <input
+              type="password"
+              id="regPinInput"
+              class="input pin-input mono"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              maxlength="4"
+              placeholder="••••"
+              autocomplete="new-password"
+              required
+            />
+            <button type="button" class="btn btn-ghost btn-icon input-group-action" data-toggle-pin="regPinInput" aria-label="แสดงหรือซ่อน PIN">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="regPinConfirmInput">ยืนยันรหัส PIN 4 หลัก</label>
+          <input
+            type="password"
+            id="regPinConfirmInput"
+            class="input pin-input mono"
+            inputmode="numeric"
+            pattern="[0-9]{4}"
+            maxlength="4"
+            placeholder="••••"
+            autocomplete="new-password"
+            required
+          />
+        </div>
+
+        <button type="submit" class="btn btn-positive btn-block" id="regSubmitBtn" style="min-height: 46px;">
+          สร้างบัญชีและเข้าเล่น
         </button>
       </form>
     </div>
@@ -523,12 +607,12 @@
       </div>
     </section>
 
-    <!-- VIEW 3: WALLET & PER-DEVICE HISTORY -->
+    <!-- VIEW 3: WALLET & ACCOUNT HISTORY -->
     <section id="view-wallet" class="stack-md" style="display: none;" aria-label="กระเป๋าและประวัติเครดิต">
       <div class="ledger-card">
         <div class="ledger-top">
           <div>
-            <div class="ledger-label">ข้อมูลประจำเครื่อง</div>
+            <div class="ledger-label">บัญชีผู้ใช้งาน</div>
             <div class="identity-code" id="walletPlayerName">-</div>
             <div class="identity-sub">
               <span class="mono" id="userCode">-</span>
@@ -537,13 +621,7 @@
             </div>
           </div>
 
-          <span class="tag" id="deviceLockBadge">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            <span id="deviceLockText">ล็อคเครื่องนี้แล้ว</span>
-          </span>
+          <button type="button" class="btn btn-sm btn-negative-subtle" id="walletLogoutBtn">ออกจากระบบ</button>
         </div>
 
         <div class="ledger-totals">
@@ -561,8 +639,8 @@
       <div class="surface">
         <div class="surface-header">
           <div>
-            <h2 class="surface-title">ประวัติเครดิตของเครื่องนี้</h2>
-            <p class="surface-meta" id="historySubtitle">แสดงรายการเฉพาะอุปกรณ์ที่ล็อคอยู่</p>
+            <h2 class="surface-title">ประวัติเครดิตของบัญชีนี้</h2>
+            <p class="surface-meta" id="historySubtitle">แสดงรายการเพิ่ม/ลดและผลเกมทั้งหมด</p>
           </div>
 
           <div class="segmented" role="tablist" aria-label="กรองประวัติรายการ">
@@ -582,6 +660,6 @@
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script type="module" src="./js/user-app.js?v=7"></script>
+  <script type="module" src="./js/user-app.js?v=8"></script>
 </body>
 </html>
