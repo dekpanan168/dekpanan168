@@ -1,0 +1,715 @@
+/**
+ * Dual-Mode Realtime Data Store
+ * ------------------------------------------------------------------
+ * - Cloud Mode: Firebase Realtime Database (WebSocket เรียลไทม์จริงข้าม PC/Mobile บน github.io)
+ * - Local Mode: localStorage + BroadcastChannel (ทดสอบเรียลไทม์ข้ามแท็บได้ทันทีโดยไม่ต้องตั้งค่า)
+ */
+
+import { APP_CONFIG, isFirebaseConfigured } from './config.js';
+import { generateRandomUsername, persistDeviceId, sha256Hex } from './device-lock.js';
+
+const LOCAL_DB_KEY = 'dpn_credit_db_v1';
+const CHANNEL_NAME = 'dpn_credit_sync_v1';
+const ONLINE_TTL_MS = 45_000;
+
+function nowMs() {
+  return Date.now();
+}
+
+function makeTxId() {
+  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return `TX-${Date.now()}-${rand}`;
+}
+
+/* ==========================================================================
+   LOCAL REALTIME ADAPTER (No backend needed for immediate local testing)
+   ========================================================================== */
+
+class LocalRealtimeStore {
+  constructor() {
+    this.mode = 'local';
+    this.channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+    this.listeners = new Set();
+
+    if (this.channel) {
+      this.channel.onmessage = () => this._emitAll();
+    }
+    window.addEventListener('storage', (e) => {
+      if (e.key === LOCAL_DB_KEY) this._emitAll();
+    });
+  }
+
+  async init() {
+    return this;
+  }
+
+  _readDB() {
+    try {
+      const raw = localStorage.getItem(LOCAL_DB_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          users: parsed.users || {},
+          fingerprints: parsed.fingerprints || {},
+          transactions: parsed.transactions || {},
+          adminSession: parsed.adminSession || null
+        };
+      }
+    } catch {
+      // Fallback empty
+    }
+    return { users: {}, fingerprints: {}, transactions: {}, adminSession: null };
+  }
+
+  _writeDB(db) {
+    localStorage.setItem(LOCAL_DB_KEY, JSON.stringify(db));
+    if (this.channel) {
+      try {
+        this.channel.postMessage({ type: 'db_updated', ts: nowMs() });
+      } catch {
+        // Ignore
+      }
+    }
+    this._emitAll();
+  }
+
+  _emitAll() {
+    const db = this._readDB();
+    for (const listener of this.listeners) {
+      try {
+        listener(db);
+      } catch (err) {
+        console.error('Local listener error:', err);
+      }
+    }
+  }
+
+  async registerOrRestoreUser(identity) {
+    const db = this._readDB();
+    let targetDeviceId = identity.deviceId;
+
+    // กู้คืน user เดิมจาก fingerprint ถ้าเครื่องนี้เคยเข้ามาก่อนแล้วถูกล้างแคช
+    if (!db.users[targetDeviceId] && identity.fpHash && db.fingerprints[identity.fpHash]) {
+      const mappedId = db.fingerprints[identity.fpHash];
+      if (db.users[mappedId]) {
+        targetDeviceId = mappedId;
+        await persistDeviceId(targetDeviceId);
+      }
+    }
+
+    const ts = nowMs();
+    if (!db.users[targetDeviceId]) {
+      // สุ่ม username ไม่ซ้ำ
+      const existingNames = new Set(Object.values(db.users).map((u) => u.username));
+      let username = generateRandomUsername(APP_CONFIG.userIdPrefix);
+      let guard = 0;
+      while (existingNames.has(username) && guard < 20) {
+        username = generateRandomUsername(APP_CONFIG.userIdPrefix);
+        guard++;
+      }
+
+      db.users[targetDeviceId] = {
+        deviceId: targetDeviceId,
+        username,
+        nickname: '',
+        credits: 0,
+        totalAdded: 0,
+        totalSubtracted: 0,
+        txCount: 0,
+        deviceType: identity.deviceType,
+        os: identity.os,
+        browser: identity.browser,
+        deviceLabel: identity.deviceLabel,
+        fpHash: identity.fpHash,
+        createdAt: ts,
+        lastSeen: ts,
+        online: true
+      };
+    } else {
+      const u = db.users[targetDeviceId];
+      u.deviceType = identity.deviceType;
+      u.os = identity.os;
+      u.browser = identity.browser;
+      u.deviceLabel = identity.deviceLabel;
+      u.fpHash = identity.fpHash || u.fpHash;
+      u.lastSeen = ts;
+      u.online = true;
+    }
+
+    if (identity.fpHash) {
+      db.fingerprints[identity.fpHash] = targetDeviceId;
+    }
+
+    this._writeDB(db);
+    return db.users[targetDeviceId];
+  }
+
+  async updateUserPresence(deviceId, online) {
+    const db = this._readDB();
+    if (!db.users[deviceId]) return;
+    db.users[deviceId].online = Boolean(online);
+    db.users[deviceId].lastSeen = nowMs();
+    this._writeDB(db);
+  }
+
+  subscribeUser(deviceId, callback) {
+    const fn = (db) => callback(db.users[deviceId] || null);
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  subscribeDeviceTransactions(deviceId, callback) {
+    const fn = (db) => {
+      const map = db.transactions[deviceId] || {};
+      const list = Object.values(map).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      callback(list);
+    };
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  subscribeAllUsers(callback) {
+    const fn = (db) => {
+      const list = Object.values(db.users).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+      callback(list);
+    };
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  subscribeAllTransactions(callback) {
+    const fn = (db) => {
+      const all = [];
+      for (const devTxMap of Object.values(db.transactions)) {
+        for (const tx of Object.values(devTxMap || {})) {
+          all.push(tx);
+        }
+      }
+      all.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      callback(all);
+    };
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  subscribeAdminSession(callback) {
+    const fn = (db) => callback(db.adminSession || null);
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  async getAdminSession() {
+    return this._readDB().adminSession || null;
+  }
+
+  async claimAdminSession({ username, deviceId, deviceLabel, os, browser, force = false }) {
+    const db = this._readDB();
+    const existing = db.adminSession;
+    if (existing && existing.active && existing.deviceId !== deviceId && !force) {
+      return {
+        ok: false,
+        reason: 'LOCKED_OTHER_DEVICE',
+        lockedBy: existing
+      };
+    }
+    const ts = nowMs();
+    const session = {
+      active: true,
+      username,
+      deviceId,
+      deviceLabel,
+      os,
+      browser,
+      lockedAt: existing && existing.deviceId === deviceId ? existing.lockedAt : ts,
+      lastHeartbeat: ts
+    };
+    db.adminSession = session;
+    this._writeDB(db);
+    return { ok: true, session };
+  }
+
+  async heartbeatAdminSession(deviceId) {
+    const db = this._readDB();
+    if (db.adminSession && db.adminSession.active && db.adminSession.deviceId === deviceId) {
+      db.adminSession.lastHeartbeat = nowMs();
+      this._writeDB(db);
+      return true;
+    }
+    return false;
+  }
+
+  async releaseAdminSession(deviceId) {
+    const db = this._readDB();
+    if (!db.adminSession || db.adminSession.deviceId === deviceId) {
+      db.adminSession = null;
+      this._writeDB(db);
+    }
+  }
+
+  async adjustCredits({ deviceId, type, amount, note, adminUser }) {
+    const numericAmount = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      throw new Error('กรุณาระบุจำนวนเครดิตที่มากกว่า 0');
+    }
+
+    const db = this._readDB();
+    const user = db.users[deviceId];
+    if (!user) throw new Error('ไม่พบผู้ใช้งาน/เครื่องนี้ในระบบ');
+
+    const before = Number(user.credits || 0);
+    let after = before;
+
+    if (type === 'add') {
+      after = Math.round((before + numericAmount) * 100) / 100;
+      user.totalAdded = Math.round((Number(user.totalAdded || 0) + numericAmount) * 100) / 100;
+    } else if (type === 'subtract') {
+      if (numericAmount > before) {
+        throw new Error(`เครดิตคงเหลือไม่พอ (คงเหลือ ${before.toLocaleString('th-TH')})`);
+      }
+      after = Math.round((before - numericAmount) * 100) / 100;
+      user.totalSubtracted = Math.round((Number(user.totalSubtracted || 0) + numericAmount) * 100) / 100;
+    } else {
+      throw new Error('ประเภทรายการไม่ถูกต้อง');
+    }
+
+    user.credits = after;
+    user.txCount = Number(user.txCount || 0) + 1;
+
+    const txId = makeTxId();
+    const txRecord = {
+      id: txId,
+      deviceId,
+      username: user.username,
+      type,
+      amount: numericAmount,
+      before,
+      after,
+      note: (note || '').trim() || (type === 'add' ? 'แอดมินเพิ่มเครดิต' : 'แอดมินลดเครดิต'),
+      adminUser: adminUser || APP_CONFIG.admin.username,
+      timestamp: nowMs()
+    };
+
+    if (!db.transactions[deviceId]) db.transactions[deviceId] = {};
+    db.transactions[deviceId][txId] = txRecord;
+
+    this._writeDB(db);
+    return { user, tx: txRecord };
+  }
+
+  async updateUserNickname(deviceId, nickname) {
+    const db = this._readDB();
+    if (!db.users[deviceId]) throw new Error('ไม่พบเครื่องนี้');
+    db.users[deviceId].nickname = String(nickname || '').trim().slice(0, 40);
+    this._writeDB(db);
+  }
+
+  async deleteDeviceAndHistory(deviceId) {
+    const db = this._readDB();
+    const user = db.users[deviceId];
+    if (user && user.fpHash && db.fingerprints[user.fpHash] === deviceId) {
+      delete db.fingerprints[user.fpHash];
+    }
+    delete db.users[deviceId];
+    delete db.transactions[deviceId];
+    this._writeDB(db);
+  }
+}
+
+/* ==========================================================================
+   FIREBASE REALTIME DATABASE ADAPTER (Production Cross-Device on github.io)
+   ========================================================================== */
+
+class FirebaseRealtimeStore {
+  constructor() {
+    this.mode = 'firebase';
+    this.db = null;
+    this.auth = null;
+    this.fbDbMod = null;
+    this.fbAuthMod = null;
+  }
+
+  async init() {
+    const [appMod, dbMod] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
+    ]);
+
+    const app = appMod.getApps().length
+      ? appMod.getApp()
+      : appMod.initializeApp(APP_CONFIG.firebase);
+
+    this.db = dbMod.getDatabase(app);
+    this.fbDbMod = dbMod;
+
+    if (APP_CONFIG.admin.firebaseAdminEmail) {
+      this.fbAuthMod = await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+      this.auth = this.fbAuthMod.getAuth(app);
+      if (typeof this.auth.authStateReady === 'function') {
+        await this.auth.authStateReady();
+      }
+    }
+
+    return this;
+  }
+
+  async signInFirebaseAdminIfEnabled(password) {
+    if (!this.auth || !this.fbAuthMod || !APP_CONFIG.admin.firebaseAdminEmail) {
+      return;
+    }
+    await this.fbAuthMod.signInWithEmailAndPassword(
+      this.auth,
+      APP_CONFIG.admin.firebaseAdminEmail,
+      password
+    );
+  }
+
+  async signOutFirebaseAdminIfEnabled() {
+    if (this.auth && this.fbAuthMod) {
+      try {
+        await this.fbAuthMod.signOut(this.auth);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  async registerOrRestoreUser(identity) {
+    const { ref, get, set, update, onDisconnect } = this.fbDbMod;
+    let targetDeviceId = identity.deviceId;
+
+    // ตรวจสอบว่าเครื่องนี้มีข้อมูลอยู่แล้วหรือไม่
+    let userSnap = await get(ref(this.db, `users/${targetDeviceId}`));
+
+    // ถ้ายังไม่เจอ ให้ตรวจจาก fingerprint เพื่อกู้คืน user เดิมของเครื่องนี้
+    if (!userSnap.exists() && identity.fpHash) {
+      const fpSnap = await get(ref(this.db, `fingerprints/${identity.fpHash}`));
+      if (fpSnap.exists()) {
+        const mappedId = fpSnap.val();
+        const mappedUserSnap = await get(ref(this.db, `users/${mappedId}`));
+        if (mappedUserSnap.exists()) {
+          targetDeviceId = mappedId;
+          userSnap = mappedUserSnap;
+          await persistDeviceId(targetDeviceId);
+        }
+      }
+    }
+
+    const ts = nowMs();
+    const userRef = ref(this.db, `users/${targetDeviceId}`);
+
+    if (!userSnap.exists()) {
+      const username = generateRandomUsername(APP_CONFIG.userIdPrefix);
+      const newUser = {
+        deviceId: targetDeviceId,
+        username,
+        nickname: '',
+        credits: 0,
+        totalAdded: 0,
+        totalSubtracted: 0,
+        txCount: 0,
+        deviceType: identity.deviceType,
+        os: identity.os,
+        browser: identity.browser,
+        deviceLabel: identity.deviceLabel,
+        fpHash: identity.fpHash,
+        createdAt: ts,
+        lastSeen: ts,
+        online: true
+      };
+      await set(userRef, newUser);
+      if (identity.fpHash) {
+        await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+      }
+      onDisconnect(ref(this.db, `users/${targetDeviceId}/online`)).set(false);
+      onDisconnect(ref(this.db, `users/${targetDeviceId}/lastSeen`)).set(ts);
+      return newUser;
+    }
+
+    const existing = userSnap.val();
+    await update(userRef, {
+      deviceType: identity.deviceType,
+      os: identity.os,
+      browser: identity.browser,
+      deviceLabel: identity.deviceLabel,
+      fpHash: identity.fpHash || existing.fpHash || '',
+      lastSeen: ts,
+      online: true
+    });
+    if (identity.fpHash) {
+      await set(ref(this.db, `fingerprints/${identity.fpHash}`), targetDeviceId);
+    }
+    onDisconnect(ref(this.db, `users/${targetDeviceId}/online`)).set(false);
+    return { ...existing, lastSeen: ts, online: true };
+  }
+
+  async updateUserPresence(deviceId, online) {
+    const { ref, update } = this.fbDbMod;
+    await update(ref(this.db, `users/${deviceId}`), {
+      online: Boolean(online),
+      lastSeen: nowMs()
+    });
+  }
+
+  subscribeUser(deviceId, callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, `users/${deviceId}`), (snap) => {
+      callback(snap.exists() ? snap.val() : null);
+    });
+  }
+
+  subscribeDeviceTransactions(deviceId, callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, `transactions/${deviceId}`), (snap) => {
+      const val = snap.val() || {};
+      const list = Object.values(val).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      callback(list);
+    });
+  }
+
+  subscribeAllUsers(callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, 'users'), (snap) => {
+      const val = snap.val() || {};
+      const list = Object.values(val).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+      callback(list);
+    });
+  }
+
+  subscribeAllTransactions(callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, 'transactions'), (snap) => {
+      const root = snap.val() || {};
+      const all = [];
+      for (const devTxMap of Object.values(root)) {
+        for (const tx of Object.values(devTxMap || {})) {
+          all.push(tx);
+        }
+      }
+      all.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      callback(all);
+    });
+  }
+
+  subscribeAdminSession(callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, 'adminSession'), (snap) => {
+      callback(snap.exists() ? snap.val() : null);
+    });
+  }
+
+  async getAdminSession() {
+    const { ref, get } = this.fbDbMod;
+    const snap = await get(ref(this.db, 'adminSession'));
+    return snap.exists() ? snap.val() : null;
+  }
+
+  async claimAdminSession({ username, deviceId, deviceLabel, os, browser, force = false }) {
+    const { ref, runTransaction } = this.fbDbMod;
+    const sessionRef = ref(this.db, 'adminSession');
+    let blockedBy = null;
+
+    const result = await runTransaction(sessionRef, (current) => {
+      if (current && current.active && current.deviceId !== deviceId && !force) {
+        blockedBy = current;
+        return; // abort transaction
+      }
+      const ts = nowMs();
+      return {
+        active: true,
+        username,
+        deviceId,
+        deviceLabel,
+        os,
+        browser,
+        lockedAt: current && current.deviceId === deviceId ? current.lockedAt : ts,
+        lastHeartbeat: ts
+      };
+    });
+
+    if (!result.committed) {
+      return {
+        ok: false,
+        reason: 'LOCKED_OTHER_DEVICE',
+        lockedBy: blockedBy || result.snapshot.val()
+      };
+    }
+    return { ok: true, session: result.snapshot.val() };
+  }
+
+  async heartbeatAdminSession(deviceId) {
+    const { ref, get, update } = this.fbDbMod;
+    const snap = await get(ref(this.db, 'adminSession'));
+    const cur = snap.val();
+    if (cur && cur.active && cur.deviceId === deviceId) {
+      await update(ref(this.db, 'adminSession'), { lastHeartbeat: nowMs() });
+      return true;
+    }
+    return false;
+  }
+
+  async releaseAdminSession(deviceId) {
+    const { ref, get, remove } = this.fbDbMod;
+    const snap = await get(ref(this.db, 'adminSession'));
+    const cur = snap.val();
+    if (!cur || cur.deviceId === deviceId) {
+      await remove(ref(this.db, 'adminSession'));
+    }
+    await this.signOutFirebaseAdminIfEnabled();
+  }
+
+  async adjustCredits({ deviceId, type, amount, note, adminUser }) {
+    const { ref, runTransaction, set } = this.fbDbMod;
+    const numericAmount = Math.round(Number(amount) * 100) / 100;
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      throw new Error('กรุณาระบุจำนวนเครดิตที่มากกว่า 0');
+    }
+
+    const userRef = ref(this.db, `users/${deviceId}`);
+    let txMeta = null;
+    let errorMsg = null;
+
+    const res = await runTransaction(userRef, (user) => {
+      if (!user) {
+        errorMsg = 'ไม่พบผู้ใช้งาน/เครื่องนี้ในระบบ';
+        return;
+      }
+      const before = Number(user.credits || 0);
+      let after = before;
+      if (type === 'add') {
+        after = Math.round((before + numericAmount) * 100) / 100;
+        user.totalAdded = Math.round((Number(user.totalAdded || 0) + numericAmount) * 100) / 100;
+      } else if (type === 'subtract') {
+        if (numericAmount > before) {
+          errorMsg = `เครดิตคงเหลือไม่พอ (คงเหลือ ${before.toLocaleString('th-TH')})`;
+          return;
+        }
+        after = Math.round((before - numericAmount) * 100) / 100;
+        user.totalSubtracted = Math.round((Number(user.totalSubtracted || 0) + numericAmount) * 100) / 100;
+      } else {
+        errorMsg = 'ประเภทรายการไม่ถูกต้อง';
+        return;
+      }
+      user.credits = after;
+      user.txCount = Number(user.txCount || 0) + 1;
+      txMeta = { username: user.username, before, after };
+      return user;
+    });
+
+    if (!res.committed) {
+      throw new Error(errorMsg || 'ไม่สามารถอัพเดทเครดิตได้ กรุณาลองใหม่');
+    }
+
+    const txId = makeTxId();
+    const txRecord = {
+      id: txId,
+      deviceId,
+      username: txMeta.username,
+      type,
+      amount: numericAmount,
+      before: txMeta.before,
+      after: txMeta.after,
+      note: (note || '').trim() || (type === 'add' ? 'แอดมินเพิ่มเครดิต' : 'แอดมินลดเครดิต'),
+      adminUser: adminUser || APP_CONFIG.admin.username,
+      timestamp: nowMs()
+    };
+
+    await set(ref(this.db, `transactions/${deviceId}/${txId}`), txRecord);
+    return { user: res.snapshot.val(), tx: txRecord };
+  }
+
+  async updateUserNickname(deviceId, nickname) {
+    const { ref, update } = this.fbDbMod;
+    await update(ref(this.db, `users/${deviceId}`), {
+      nickname: String(nickname || '').trim().slice(0, 40)
+    });
+  }
+
+  async deleteDeviceAndHistory(deviceId) {
+    const { ref, get, remove } = this.fbDbMod;
+    const snap = await get(ref(this.db, `users/${deviceId}`));
+    const user = snap.val();
+    if (user && user.fpHash) {
+      const fpRef = ref(this.db, `fingerprints/${user.fpHash}`);
+      const fpSnap = await get(fpRef);
+      if (fpSnap.exists() && fpSnap.val() === deviceId) {
+        await remove(fpRef);
+      }
+    }
+    await remove(ref(this.db, `users/${deviceId}`));
+    await remove(ref(this.db, `transactions/${deviceId}`));
+  }
+}
+
+/* ==========================================================================
+   SHARED HELPERS & SINGLETON FACTORY
+   ========================================================================== */
+
+let storePromise = null;
+
+export function getStore() {
+  if (!storePromise) {
+    storePromise = (async () => {
+      if (isFirebaseConfigured()) {
+        const fbStore = new FirebaseRealtimeStore();
+        return fbStore.init();
+      }
+      const localStore = new LocalRealtimeStore();
+      return localStore.init();
+    })();
+  }
+  return storePromise;
+}
+
+export async function verifyAdminCredentials(username, password) {
+  const cleanUser = String(username || '').trim();
+  const cleanPass = String(password || '');
+  if (!cleanUser || !cleanPass) return false;
+  if (cleanUser !== APP_CONFIG.admin.username) return false;
+  const hash = await sha256Hex(cleanPass);
+  return hash === APP_CONFIG.admin.passwordHash;
+}
+
+export function isUserOnline(user) {
+  if (!user) return false;
+  if (!user.online) return false;
+  return nowMs() - Number(user.lastSeen || 0) < ONLINE_TTL_MS;
+}
+
+export function formatNumber(n) {
+  const num = Number(n || 0);
+  const hasDecimals = Math.abs(num % 1) > 0.0001;
+  return num.toLocaleString('th-TH', {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2
+  });
+}
+
+export function formatDateTime(ts) {
+  if (!ts) return '-';
+  try {
+    return new Date(ts).toLocaleString('th-TH', {
+      day: '2-digit',
+      month: 'short',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+  } catch {
+    return String(ts);
+  }
+}
+
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}

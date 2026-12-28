@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f14" />
+  <title>Admin Console — DekPaNan Credit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" id="adminAppTitle">DekPaNan Admin</div>
+          <div class="brand-sub">ระบบจัดการเครดิตเรียลไทม์ (จำกัดแอดมิน 1 เครื่อง)</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="badge badge-success" id="adminLiveBadge">
+          <span class="status-dot online" aria-hidden="true"></span>
+          <span id="adminLiveText">เรียลไทม์</span>
+        </span>
+        <a href="./index.html" class="btn btn-sm btn-ghost hide-mobile">หน้าผู้ใช้</a>
+        <button type="button" class="btn btn-sm btn-ghost" id="openPassModalBtn" style="display: none;">ตั้งรหัสผ่าน</button>
+        <button type="button" class="btn btn-sm btn-danger-outline" id="logoutBtn" style="display: none;">ออกจากระบบ (ปลดล็อค)</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN VIEW -->
+  <section id="loginView" class="login-shell">
+    <div class="card login-card">
+      <div class="card-header" style="margin-bottom: 18px;">
+        <div>
+          <h1 class="card-title" style="font-size: 1.25rem;">เข้าสู่ระบบแอดมิน</h1>
+          <p class="card-subtitle">อนุญาตให้เข้าใช้งานได้ครั้งละ 1 เครื่องเท่านั้น</p>
+        </div>
+      </div>
+
+      <div id="loginModeBanner" class="mode-banner" style="display: none; margin-bottom: 14px;">
+        <div class="mode-banner-text">
+          <span><strong>โหมด Local Demo:</strong> ค่าเริ่มต้น <code>admin</code> / <code>admin1234</code></span>
+        </div>
+      </div>
+
+      <div id="lockedInfoBanner" class="form-alert" style="display: none;"></div>
+      <div id="loginError" class="form-alert" style="display: none;" role="alert"></div>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="adminUsername">ชื่อผู้ใช้ (Username)</label>
+          <input
+            type="text"
+            id="adminUsername"
+            class="input"
+            autocomplete="username"
+            placeholder="กรอกชื่อผู้ใช้แอดมิน"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="adminPassword">รหัสผ่าน (Password)</label>
+          <div class="input-group">
+            <input
+              type="password"
+              id="adminPassword"
+              class="input"
+              autocomplete="current-password"
+              placeholder="กรอกรหัสผ่าน"
+              required
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon input-group-btn"
+              id="togglePasswordBtn"
+              aria-label="แสดงหรือซ่อนรหัสผ่าน"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">
+          เข้าสู่ระบบและล็อคเครื่องนี้เป็นแอดมิน
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-danger-outline btn-block"
+          id="forceTakeoverBtn"
+          style="display: none; margin-top: 10px;"
+        >
+          บังคับย้ายสิทธิ์แอดมินมาที่เครื่องนี้
+        </button>
+      </form>
+
+      <div class="divider"></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--text-muted); gap: 8px; flex-wrap: wrap;">
+        <span id="loginDeviceLabel">กำลังตรวจจับอุปกรณ์...</span>
+        <a href="./index.html">กลับหน้าผู้ใช้งานทั่วไป</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD VIEW -->
+  <main id="dashboardView" class="container" style="display: none;">
+    <div id="dashModeBanner" class="mode-banner" style="display: none;" role="status">
+      <div class="mode-banner-text">
+        <strong>โหมดทดสอบ Local:</strong>
+        <span>เปิด <a href="./index.html" target="_blank" rel="noopener">หน้าผู้ใช้งาน</a> ในอีกแท็บเพื่อดูเครดิตอัพเดทเรียลไทม์ หรือตั้งค่า Firebase ใน <code>js/config.js</code> เพื่อใช้งานจริงข้ามอุปกรณ์บน github.io</span>
+      </div>
+    </div>
+
+    <!-- Admin Lock Status Bar -->
+    <div class="mode-banner cloud" style="margin-bottom: 16px;">
+      <div class="mode-banner-text">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <strong>ล็อคแอดมิน 1 เครื่อง:</strong>
+        <span id="activeAdminDeviceText">-</span>
+      </div>
+      <span class="mono" style="font-size: 0.78rem;" id="activeAdminDeviceId">-</span>
+    </div>
+
+    <!-- Summary Stats -->
+    <section class="stats-grid" aria-label="สรุปภาพรวมระบบ">
+      <div class="stat-card">
+        <div class="stat-label">ผู้ใช้ / เครื่องทั้งหมด</div>
+        <div class="stat-value tabular-nums" id="statTotalUsers">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">ออนไลน์ขณะนี้</div>
+        <div class="stat-value tabular-nums text-success" id="statOnlineUsers">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">เครดิตรวมในระบบ</div>
+        <div class="stat-value tabular-nums" id="statTotalCredits">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">รายการเพิ่ม/ลดทั้งหมด</div>
+        <div class="stat-value tabular-nums" id="statTotalTx">0</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="admin-workspace">
+      <!-- Left: Users / Devices List -->
+      <section class="card" aria-label="รายชื่อผู้ใช้งานที่ล็อคเครื่อง">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">รายชื่อเครื่องผู้ใช้งาน (เรียลไทม์)</h2>
+            <p class="card-subtitle">คลิกเลือกเครื่องเพื่อเพิ่ม/ลดเครดิต และดูประวัติเฉพาะเครื่องนั้น</p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <input
+            type="search"
+            id="userSearchInput"
+            class="input"
+            placeholder="ค้นหารหัส USR-..., ชื่อเล่น, อุปกรณ์..."
+            aria-label="ค้นหาผู้ใช้งาน"
+          />
+          <div class="filter-tabs" role="tablist" aria-label="กรองอุปกรณ์">
+            <button type="button" class="filter-tab active" data-user-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
+            <button type="button" class="filter-tab" data-user-filter="online" role="tab" aria-selected="false">ออนไลน์</button>
+            <button type="button" class="filter-tab" data-user-filter="mobile" role="tab" aria-selected="false">Mobile</button>
+            <button type="button" class="filter-tab" data-user-filter="pc" role="tab" aria-selected="false">PC</button>
+          </div>
+        </div>
+
+        <div id="userList" class="user-list">
+          <div class="empty-state">
+            <div class="empty-state-title">กำลังโหลดรายชื่อผู้ใช้งาน...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Selected Device Credit Control & Per-Device History -->
+      <section class="card" aria-label="จัดการเครดิตและประวัติรายเครื่อง">
+        <div id="noSelectionState" class="empty-state" style="padding: 56px 20px;">
+          <div class="empty-state-title">เลือกผู้ใช้งานจากรายการด้านซ้าย</div>
+          <div class="empty-state-desc">เมื่อเลือกแล้ว สามารถเพิ่ม/ลดเครดิตแบบเรียลไทม์ และตรวจสอบประวัติย้อนหลังของเครื่องนั้นได้ทันที</div>
+        </div>
+
+        <div id="selectedUserPanel" style="display: none;">
+          <div class="card-header" style="margin-bottom: 12px; align-items: flex-start;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <h2 class="card-title mono" id="selUsername">-</h2>
+                <span class="badge" id="selOnlineBadge">
+                  <span class="status-dot" id="selOnlineDot"></span>
+                  <span id="selOnlineText">ออฟไลน์</span>
+                </span>
+                <span class="badge badge-info" id="selDeviceTypeBadge">-</span>
+              </div>
+              <p class="card-subtitle mono" style="font-size: 0.78rem; margin-top: 4px;" id="selDeviceMeta">-</p>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-sm btn-danger-outline"
+              id="deleteDeviceBtn"
+              aria-label="ลบและรีเซ็ตเครื่องนี้"
+            >
+              รีเซ็ตเครื่อง
+            </button>
+          </div>
+
+          <!-- Optional Admin Nickname -->
+          <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+            <input
+              type="text"
+              id="nicknameInput"
+              class="input"
+              style="min-height: 36px; font-size: 0.86rem;"
+              placeholder="ตั้งชื่อช่วยจำสำหรับเครื่องนี้ (เช่น เครื่องโต๊ะ 1)"
+              maxlength="40"
+              aria-label="ชื่อช่วยจำสำหรับเครื่องนี้"
+            />
+            <button type="button" class="btn btn-sm" id="saveNicknameBtn">บันทึกชื่อ</button>
+          </div>
+
+          <!-- Live Balance Box -->
+          <div class="identity-box" style="margin-bottom: 16px;">
+            <div>
+              <div class="credit-label">เครดิตคงเหลือปัจจุบัน</div>
+              <div class="credit-amount tabular-nums" style="font-size: 2rem;" id="selCredits">0</div>
+            </div>
+            <div style="text-align: right; font-size: 0.8rem;">
+              <div class="text-success tabular-nums">เพิ่มรวม: <strong id="selTotalAdded">+0</strong></div>
+              <div class="text-danger tabular-nums" style="margin-top: 2px;">ลดรวม: <strong id="selTotalSubtracted">-0</strong></div>
+            </div>
+          </div>
+
+          <!-- Credit Adjustment Form -->
+          <form id="creditForm" novalidate>
+            <div class="op-toggle" role="group" aria-label="เลือกการเพิ่มหรือลดเครดิต">
+              <button type="button" class="op-btn active-add" id="opAddBtn" data-op="add">+ เพิ่มเครดิต</button>
+              <button type="button" class="op-btn" id="opSubBtn" data-op="subtract">- ลดเครดิต</button>
+            </div>
+
+            <div class="quick-amounts" aria-label="เลือกจำนวนด่วน">
+              <button type="button" class="chip-btn tabular-nums" data-quick="10">10</button>
+              <button type="button" class="chip-btn tabular-nums" data-quick="50">50</button>
+              <button type="button" class="chip-btn tabular-nums" data-quick="100">100</button>
+              <button type="button" class="chip-btn tabular-nums" data-quick="500">500</button>
+              <button type="button" class="chip-btn tabular-nums" data-quick="1000">1,000</button>
+            </div>
+
+            <div class="field">
+              <label for="creditAmountInput">จำนวนเครดิต</label>
+              <input
+                type="number"
+                id="creditAmountInput"
+                class="input tabular-nums"
+                min="0.01"
+                step="any"
+                placeholder="เช่น 100"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="creditNoteInput">หมายเหตุ (ไม่บังคับ)</label>
+              <input
+                type="text"
+                id="creditNoteInput"
+                class="input"
+                maxlength="80"
+                placeholder="เช่น เติมเครดิตรอบเช้า, หักใช้งาน"
+              />
+            </div>
+
+            <div id="creditFormError" class="field-error" style="display: none; margin-bottom: 10px;" role="alert"></div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="creditSubmitBtn">
+              ยืนยันเพิ่มเครดิต (อัพเดทเรียลไทม์)
+            </button>
+          </form>
+
+          <div class="divider"></div>
+
+          <!-- Per-Device Transaction History -->
+          <div class="card-header" style="margin-bottom: 10px; flex-wrap: wrap;">
+            <div>
+              <h3 class="card-title" style="font-size: 0.96rem;">ประวัติเพิ่ม / ลดของเครื่องนี้</h3>
+              <p class="card-subtitle" id="selHistoryCount">0 รายการ</p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <div class="filter-tabs" role="tablist" aria-label="กรองประวัติของเครื่องนี้">
+                <button type="button" class="filter-tab active" data-tx-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
+                <button type="button" class="filter-tab" data-tx-filter="add" role="tab" aria-selected="false">เพิ่ม</button>
+                <button type="button" class="filter-tab" data-tx-filter="subtract" role="tab" aria-selected="false">ลด</button>
+              </div>
+              <button type="button" class="btn btn-sm" id="exportCsvBtn">CSV</button>
+            </div>
+          </div>
+
+          <div id="selHistoryList" class="history-list" style="max-height: 340px; overflow-y: auto;"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Confirmation AlertDialog (Reset Device) -->
+  <div class="modal-backdrop" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card">
+      <h3 class="card-title" id="confirmTitle">ยืนยันการรีเซ็ตเครื่อง</h3>
+      <p class="card-subtitle" id="confirmMessage" style="margin-top: 8px;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="confirmCancelBtn">ยกเลิก</button>
+        <button type="button" class="btn btn-danger" id="confirmOkBtn">ยืนยัน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password Hash Helper Modal -->
+  <div class="modal-backdrop" id="passwordModal" role="dialog" aria-modal="true" aria-labelledby="passModalTitle">
+    <div class="modal-card">
+      <h3 class="card-title" id="passModalTitle">สร้างรหัสผ่านแอดมินใหม่ (SHA-256)</h3>
+      <p class="card-subtitle" style="margin-top: 6px; margin-bottom: 14px;">
+        พิมพ์รหัสผ่านใหม่ที่ต้องการ ระบบจะแปลงเป็น SHA-256 Hash เพื่อนำไปวางแทนที่ค่า <code>passwordHash</code> ในไฟล์ <code>js/config.js</code>
+      </p>
+      <div class="field">
+        <label for="newPassInput">รหัสผ่านใหม่</label>
+        <input type="text" id="newPassInput" class="input" placeholder="กรอกรหัสผ่านใหม่ที่ต้องการ" />
+      </div>
+      <div class="field">
+        <label for="newPassHashOut">SHA-256 Hash (นำไปใส่ใน js/config.js)</label>
+        <input type="text" id="newPassHashOut" class="input mono" readonly placeholder="Hash จะแสดงที่นี่..." />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="copyHashBtn">คัดลอก Hash</button>
+        <button type="button" class="btn btn-primary" id="closePassModalBtn">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script type="module" src="./js/admin-app.js"></script>
+</body>
+</html>
