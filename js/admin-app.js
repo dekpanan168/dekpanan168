@@ -1,9 +1,8 @@
 /**
- * หน้าผู้ดูแลระบบ (Admin Console)
- * - ล็อกอินด้วย Username / Password
- * - ล็อคแอดมิน 1 เครื่อง (Single-Device Lock) จนกว่าเครื่องนั้นจะกดออกจากระบบ
- * - ดูรายชื่อเครื่องผู้ใช้งานแบบเรียลไทม์ (PC / Mobile)
- * - เพิ่มและลดเครดิตอัพเดทเรียลไทม์ พร้อมประวัติรายเครื่องและการส่งออก CSV
+ * หน้าผู้ดูแลระบบ (Admin Console — Live Player Board + Action Drawer/Sheet)
+ * - ล็อกอินด้วย Username / Password + ล็อคแอดมิน 1 เครื่อง
+ * - แผงกระดานผู้เล่นแบบช่อง (Tile Grid) เห็นผู้เล่นทุกเครื่องชัดเจน
+ * - แตะช่องผู้เล่นเพื่อเปิดเมนูจัดการ: เพิ่มเครดิต / ลดเครดิต / ประวัติเครื่องนี้ / ตั้งค่าเครื่อง
  */
 
 import { APP_CONFIG } from './config.js';
@@ -24,6 +23,11 @@ const els = {
   adminLiveText: document.getElementById('adminLiveText'),
   openPassModalBtn: document.getElementById('openPassModalBtn'),
   logoutBtn: document.getElementById('logoutBtn'),
+  mobileMenuWrap: document.getElementById('mobileMenuWrap'),
+  mobileMenuBtn: document.getElementById('mobileMenuBtn'),
+  mobileMenuPop: document.getElementById('mobileMenuPop'),
+  mobilePassBtn: document.getElementById('mobilePassBtn'),
+  mobileLogoutBtn: document.getElementById('mobileLogoutBtn'),
 
   loginView: document.getElementById('loginView'),
   loginModeBanner: document.getElementById('loginModeBanner'),
@@ -49,37 +53,61 @@ const els = {
 
   userSearchInput: document.getElementById('userSearchInput'),
   userFilterTabs: Array.from(document.querySelectorAll('[data-user-filter]')),
-  userList: document.getElementById('userList'),
+  playerGrid: document.getElementById('playerGrid'),
 
-  noSelectionState: document.getElementById('noSelectionState'),
-  selectedUserPanel: document.getElementById('selectedUserPanel'),
-  selUsername: document.getElementById('selUsername'),
-  selOnlineBadge: document.getElementById('selOnlineBadge'),
-  selOnlineDot: document.getElementById('selOnlineDot'),
-  selOnlineText: document.getElementById('selOnlineText'),
-  selDeviceTypeBadge: document.getElementById('selDeviceTypeBadge'),
-  selDeviceMeta: document.getElementById('selDeviceMeta'),
-  deleteDeviceBtn: document.getElementById('deleteDeviceBtn'),
-  nicknameInput: document.getElementById('nicknameInput'),
-  saveNicknameBtn: document.getElementById('saveNicknameBtn'),
-  selCredits: document.getElementById('selCredits'),
-  selTotalAdded: document.getElementById('selTotalAdded'),
-  selTotalSubtracted: document.getElementById('selTotalSubtracted'),
+  // Drawer / Bottom Sheet
+  drawerBackdrop: document.getElementById('drawerBackdrop'),
+  playerDrawer: document.getElementById('playerDrawer'),
+  closeDrawerBtn: document.getElementById('closeDrawerBtn'),
+  drawerOnlineDot: document.getElementById('drawerOnlineDot'),
+  drawerUsername: document.getElementById('drawerUsername'),
+  drawerDeviceTag: document.getElementById('drawerDeviceTag'),
+  drawerSubtitle: document.getElementById('drawerSubtitle'),
+  drawerCredits: document.getElementById('drawerCredits'),
+  drawerTotalAdded: document.getElementById('drawerTotalAdded'),
+  drawerTotalSubtracted: document.getElementById('drawerTotalSubtracted'),
+  menuActionBtns: Array.from(document.querySelectorAll('[data-pane]')),
+  drawerPanes: {
+    add: document.getElementById('pane-add'),
+    subtract: document.getElementById('pane-subtract'),
+    history: document.getElementById('pane-history'),
+    manage: document.getElementById('pane-manage')
+  },
 
-  creditForm: document.getElementById('creditForm'),
-  opAddBtn: document.getElementById('opAddBtn'),
-  opSubBtn: document.getElementById('opSubBtn'),
-  quickBtns: Array.from(document.querySelectorAll('[data-quick]')),
-  creditAmountInput: document.getElementById('creditAmountInput'),
-  creditNoteInput: document.getElementById('creditNoteInput'),
-  creditFormError: document.getElementById('creditFormError'),
-  creditSubmitBtn: document.getElementById('creditSubmitBtn'),
+  // Add Pane
+  addCreditForm: document.getElementById('addCreditForm'),
+  addQuickBtns: Array.from(document.querySelectorAll('[data-add-quick]')),
+  addAmountInput: document.getElementById('addAmountInput'),
+  addNoteInput: document.getElementById('addNoteInput'),
+  addFormError: document.getElementById('addFormError'),
+  addSubmitBtn: document.getElementById('addSubmitBtn'),
 
-  selHistoryCount: document.getElementById('selHistoryCount'),
+  // Subtract Pane
+  subCreditForm: document.getElementById('subCreditForm'),
+  subQuickBtns: Array.from(document.querySelectorAll('[data-sub-quick]')),
+  subAllQuickBtn: document.getElementById('subAllQuickBtn'),
+  subAmountInput: document.getElementById('subAmountInput'),
+  subNoteInput: document.getElementById('subNoteInput'),
+  subFormError: document.getElementById('subFormError'),
+  subSubmitBtn: document.getElementById('subSubmitBtn'),
+
+  // History Pane
   txFilterTabs: Array.from(document.querySelectorAll('[data-tx-filter]')),
   exportCsvBtn: document.getElementById('exportCsvBtn'),
-  selHistoryList: document.getElementById('selHistoryList'),
+  drawerHistoryCount: document.getElementById('drawerHistoryCount'),
+  drawerHistoryList: document.getElementById('drawerHistoryList'),
 
+  // Manage Pane
+  nicknameInput: document.getElementById('nicknameInput'),
+  saveNicknameBtn: document.getElementById('saveNicknameBtn'),
+  copyPlayerCodeBtn: document.getElementById('copyPlayerCodeBtn'),
+  manageDeviceId: document.getElementById('manageDeviceId'),
+  manageDeviceLabel: document.getElementById('manageDeviceLabel'),
+  manageCreatedAt: document.getElementById('manageCreatedAt'),
+  manageLastSeen: document.getElementById('manageLastSeen'),
+  deleteDeviceBtn: document.getElementById('deleteDeviceBtn'),
+
+  // Modals
   confirmModal: document.getElementById('confirmModal'),
   confirmTitle: document.getElementById('confirmTitle'),
   confirmMessage: document.getElementById('confirmMessage'),
@@ -111,7 +139,7 @@ let selectedDeviceTx = [];
 let userSearchQuery = '';
 let userFilter = 'all';
 let txFilter = 'all';
-let currentOp = 'add';
+let activeDrawerPane = 'add';
 let confirmCallback = null;
 
 function showToast(message, type = 'success') {
@@ -119,7 +147,7 @@ function showToast(message, type = 'success') {
   toast.className = `toast ${type}`;
   toast.textContent = message;
   els.toastContainer.appendChild(toast);
-  setTimeout(() => toast.remove(), 3500);
+  setTimeout(() => toast.remove(), 3400);
 }
 
 function openConfirmDialog(title, message, onConfirm) {
@@ -134,6 +162,11 @@ function closeConfirmDialog() {
   confirmCallback = null;
 }
 
+function closeMobileMenu() {
+  els.mobileMenuPop.classList.remove('open');
+  els.mobileMenuBtn.setAttribute('aria-expanded', 'false');
+}
+
 function setLoginError(msg) {
   if (!msg) {
     els.loginError.style.display = 'none';
@@ -144,22 +177,22 @@ function setLoginError(msg) {
   els.loginError.style.display = 'block';
 }
 
-function setCreditError(msg) {
+function setPaneError(el, msg) {
   if (!msg) {
-    els.creditFormError.style.display = 'none';
-    els.creditFormError.textContent = '';
+    el.style.display = 'none';
+    el.textContent = '';
     return;
   }
-  els.creditFormError.textContent = msg;
-  els.creditFormError.style.display = 'block';
+  el.textContent = msg;
+  el.style.display = 'block';
 }
 
 function updateLockedBanner(session) {
   if (session && session.active && myIdentity && session.deviceId !== myIdentity.deviceId) {
     els.lockedInfoBanner.innerHTML = `
-      <strong>บัญชีแอดมินกำลังถูกล็อคอยู่บนเครื่องอื่น</strong><br />
+      <strong>บัญชีแอดมินถูกล็อคอยู่บนเครื่องอื่น</strong><br />
       อุปกรณ์: ${escapeHtml(session.deviceLabel || '-')}<br />
-      เวลาเข้าสู่ระบบ: ${escapeHtml(formatDateTime(session.lockedAt))}
+      เข้าสู่ระบบเมื่อ: ${escapeHtml(formatDateTime(session.lockedAt))}
     `;
     els.lockedInfoBanner.style.display = 'block';
     if (APP_CONFIG.admin.allowForceTakeover) {
@@ -171,20 +204,64 @@ function updateLockedBanner(session) {
   }
 }
 
-function setOperation(op) {
-  currentOp = op;
-  setCreditError('');
-  if (op === 'add') {
-    els.opAddBtn.className = 'op-btn active-add';
-    els.opSubBtn.className = 'op-btn';
-    els.creditSubmitBtn.className = 'btn btn-primary btn-block';
-    els.creditSubmitBtn.textContent = 'ยืนยันเพิ่มเครดิต (อัพเดทเรียลไทม์)';
-  } else {
-    els.opAddBtn.className = 'op-btn';
-    els.opSubBtn.className = 'op-btn active-subtract';
-    els.creditSubmitBtn.className = 'btn btn-danger btn-block';
-    els.creditSubmitBtn.textContent = 'ยืนยันลดเครดิต (อัพเดทเรียลไทม์)';
+function switchDrawerPane(pane) {
+  activeDrawerPane = pane;
+  setPaneError(els.addFormError, '');
+  setPaneError(els.subFormError, '');
+
+  for (const btn of els.menuActionBtns) {
+    const isTarget = btn.dataset.pane === pane;
+    btn.classList.remove('active', 'active-add', 'active-sub');
+    if (isTarget) {
+      if (pane === 'add') btn.classList.add('active-add');
+      else if (pane === 'subtract') btn.classList.add('active-sub');
+      else btn.classList.add('active');
+    }
   }
+
+  for (const [key, paneEl] of Object.entries(els.drawerPanes)) {
+    paneEl.classList.toggle('active', key === pane);
+  }
+}
+
+function openPlayerDrawer(deviceId, initialPane = 'add') {
+  selectedDeviceId = deviceId;
+  els.addAmountInput.value = '';
+  els.addNoteInput.value = '';
+  els.subAmountInput.value = '';
+  els.subNoteInput.value = '';
+  switchDrawerPane(initialPane);
+
+  if (unsubSelTx) {
+    unsubSelTx();
+    unsubSelTx = null;
+  }
+
+  renderPlayerGrid();
+  renderDrawerHeader();
+
+  unsubSelTx = store.subscribeDeviceTransactions(deviceId, (list) => {
+    selectedDeviceTx = list;
+    renderDrawerHistory();
+  });
+
+  els.drawerBackdrop.classList.add('open');
+  els.playerDrawer.classList.add('open');
+  document.body.classList.add('sheet-open');
+}
+
+function closePlayerDrawer() {
+  els.drawerBackdrop.classList.remove('open');
+  els.playerDrawer.classList.remove('open');
+  document.body.classList.remove('sheet-open');
+
+  if (unsubSelTx) {
+    unsubSelTx();
+    unsubSelTx = null;
+  }
+  selectedDeviceId = null;
+  selectedDeviceTx = [];
+  renderPlayerGrid();
 }
 
 function renderStats() {
@@ -199,7 +276,7 @@ function renderStats() {
   els.statTotalTx.textContent = totalTx.toLocaleString('th-TH');
 }
 
-function renderUserList() {
+function renderPlayerGrid() {
   const q = userSearchQuery.trim().toLowerCase();
   const filtered = allUsers.filter((u) => {
     if (userFilter === 'online' && !isUserOnline(u)) return false;
@@ -214,117 +291,126 @@ function renderUserList() {
   });
 
   if (filtered.length === 0) {
-    els.userList.innerHTML = `
-      <div class="empty-state">
-        <div class="empty-state-title">${allUsers.length === 0 ? 'ยังไม่มีผู้ใช้งานเข้ามาในระบบ' : 'ไม่พบผู้ใช้งานที่ตรงกับเงื่อนไข'}</div>
-        <div class="empty-state-desc">
-          ${allUsers.length === 0 ? 'เมื่อมีคนเปิดหน้าเว็บผู้ใช้งาน ระบบจะสุ่มรหัส ล็อคเครื่อง และแสดงที่นี่ทันที' : 'ลองเปลี่ยนคำค้นหาหรือตัวกรองด้านบน'}
+    els.playerGrid.innerHTML = `
+      <div class="empty-state" style="grid-column: 1 / -1;">
+        <div class="empty-title">${allUsers.length === 0 ? 'ยังไม่มีผู้เล่นเข้ามาในระบบ' : 'ไม่พบผู้เล่นที่ค้นหา'}</div>
+        <div class="empty-desc">
+          ${allUsers.length === 0 ? 'เมื่อมีผู้เปิดหน้าผู้เล่น ระบบจะสุ่มรหัส ล็อคเครื่อง และแสดงช่องผู้เล่นที่นี่ทันที' : 'ลองเปลี่ยนคำค้นหาหรือตัวกรองอุปกรณ์'}
         </div>
       </div>
     `;
     return;
   }
 
-  els.userList.innerHTML = filtered
+  els.playerGrid.innerHTML = filtered
     .map((u) => {
       const online = isUserOnline(u);
-      const selected = u.deviceId === selectedDeviceId;
-      const typeTag = u.deviceType === 'mobile' ? 'Mobile' : 'PC';
+      const isSelected = u.deviceId === selectedDeviceId;
+      const typeLabel = u.deviceType === 'mobile' ? 'Mobile' : 'PC';
       const nickHtml = u.nickname
-        ? `<span class="badge" style="padding: 2px 8px; font-size: 0.72rem;">${escapeHtml(u.nickname)}</span>`
+        ? `<div class="tile-nickname">${escapeHtml(u.nickname)}</div>`
         : '';
+
       return `
-        <button type="button" class="user-row ${selected ? 'selected' : ''}" data-device-id="${escapeHtml(u.deviceId)}">
-          <div class="user-row-left">
-            <div class="user-row-top">
-              <span class="status-dot ${online ? 'online' : 'offline'}" aria-hidden="true"></span>
-              <span class="user-code mono">${escapeHtml(u.username)}</span>
-              <span class="badge badge-info" style="padding: 2px 7px; font-size: 0.7rem;">${typeTag}</span>
+        <button type="button" class="player-tile ${isSelected ? 'active' : ''}" data-device-id="${escapeHtml(u.deviceId)}">
+          <div class="tile-head">
+            <div class="tile-identity">
+              <div class="tile-code-row">
+                <span class="status-dot ${online ? 'online' : ''}" aria-hidden="true"></span>
+                <span class="tile-code mono">${escapeHtml(u.username)}</span>
+              </div>
               ${nickHtml}
             </div>
-            <div class="user-device-info">
-              ${escapeHtml(u.deviceLabel || '-')} • รายการ ${Number(u.txCount || 0).toLocaleString('th-TH')}
-            </div>
+            <span class="tag">${typeLabel}</span>
           </div>
-          <div class="user-row-right">
-            <div class="user-credit-val tabular-nums">${formatNumber(u.credits || 0)}</div>
-            <div style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(APP_CONFIG.currencyUnit)}</div>
+
+          <div class="tile-balance-block">
+            <span class="tile-balance tabular-nums">${formatNumber(u.credits || 0)}</span>
+            <span class="text-muted" style="font-size: 12px;">${escapeHtml(APP_CONFIG.currencyUnit)}</span>
+          </div>
+
+          <div class="tile-foot">
+            <span class="tile-device">${escapeHtml(u.os || '-')} · ${Number(u.txCount || 0).toLocaleString('th-TH')} รายการ</span>
+            <span class="tile-action-hint">
+              <span>จัดการ</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </span>
           </div>
         </button>
       `;
     })
     .join('');
 
-  for (const btn of els.userList.querySelectorAll('.user-row')) {
-    btn.addEventListener('click', () => {
-      selectDevice(btn.dataset.deviceId);
+  for (const tile of els.playerGrid.querySelectorAll('.player-tile')) {
+    tile.addEventListener('click', () => {
+      openPlayerDrawer(tile.dataset.deviceId, 'add');
     });
   }
 }
 
-function renderSelectedUser() {
+function renderDrawerHeader() {
   const user = allUsers.find((u) => u.deviceId === selectedDeviceId);
-  if (!user) {
-    els.noSelectionState.style.display = 'block';
-    els.selectedUserPanel.style.display = 'none';
-    return;
-  }
-
-  els.noSelectionState.style.display = 'none';
-  els.selectedUserPanel.style.display = 'block';
+  if (!user) return;
 
   const online = isUserOnline(user);
-  els.selUsername.textContent = user.username;
-  els.selOnlineDot.className = `status-dot ${online ? 'online' : 'offline'}`;
-  els.selOnlineText.textContent = online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`;
-  els.selOnlineBadge.className = online ? 'badge badge-success' : 'badge';
-  els.selDeviceTypeBadge.textContent = user.deviceType === 'mobile' ? 'Mobile ล็อคเครื่อง' : 'PC ล็อคเครื่อง';
-  els.selDeviceMeta.textContent = `${user.deviceLabel || '-'} | ${user.deviceId}`;
+  els.drawerOnlineDot.className = `status-dot ${online ? 'online' : ''}`;
+  els.drawerUsername.textContent = user.username;
+  els.drawerDeviceTag.textContent = user.deviceType === 'mobile' ? 'Mobile' : 'PC';
+  els.drawerSubtitle.textContent = user.nickname
+    ? `${user.nickname} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`
+    : `${user.deviceLabel || '-'} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`;
+
+  els.drawerCredits.textContent = formatNumber(user.credits || 0);
+  els.drawerTotalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
+  els.drawerTotalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
 
   if (document.activeElement !== els.nicknameInput) {
     els.nicknameInput.value = user.nickname || '';
   }
 
-  els.selCredits.textContent = formatNumber(user.credits || 0);
-  els.selTotalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
-  els.selTotalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
+  els.manageDeviceId.textContent = user.deviceId;
+  els.manageDeviceLabel.textContent = user.deviceLabel || '-';
+  els.manageCreatedAt.textContent = formatDateTime(user.createdAt);
+  els.manageLastSeen.textContent = online ? 'ออนไลน์อยู่' : formatDateTime(user.lastSeen);
 }
 
-function renderSelectedHistory() {
+function renderDrawerHistory() {
   const filtered =
     txFilter === 'all'
       ? selectedDeviceTx
       : selectedDeviceTx.filter((tx) => tx.type === txFilter);
 
-  els.selHistoryCount.textContent = `${selectedDeviceTx.length.toLocaleString('th-TH')} รายการ`;
+  els.drawerHistoryCount.textContent = `${selectedDeviceTx.length.toLocaleString('th-TH')} รายการ`;
 
   if (filtered.length === 0) {
-    els.selHistoryList.innerHTML = `
-      <div class="empty-state" style="padding: 24px 16px;">
-        <div class="empty-state-title">ยังไม่มีประวัติการเพิ่ม/ลดเครดิตของเครื่องนี้</div>
+    els.drawerHistoryList.innerHTML = `
+      <div class="empty-state" style="padding: 28px 16px;">
+        <div class="empty-title">ยังไม่มีประวัติรายการของเครื่องนี้</div>
       </div>
     `;
     return;
   }
 
-  els.selHistoryList.innerHTML = filtered
+  els.drawerHistoryList.innerHTML = filtered
     .map((tx) => {
       const isAdd = tx.type === 'add';
       const sign = isAdd ? '+' : '-';
       const cls = isAdd ? 'add' : 'subtract';
-      const textCls = isAdd ? 'text-success' : 'text-danger';
+      const textCls = isAdd ? 'text-positive' : 'text-negative';
       return `
-        <article class="history-item">
+        <article class="history-row">
           <div class="history-left">
-            <div class="history-icon ${cls}" aria-hidden="true">${sign}</div>
-            <div class="history-info">
+            <div class="history-glyph ${cls}" aria-hidden="true">${sign}</div>
+            <div class="history-text">
               <div class="history-note">${escapeHtml(tx.note || (isAdd ? 'เพิ่มเครดิต' : 'ลดเครดิต'))}</div>
               <div class="history-time tabular-nums">${escapeHtml(formatDateTime(tx.timestamp))}</div>
             </div>
           </div>
           <div class="history-right">
-            <div class="history-delta tabular-nums ${textCls}">${sign}${formatNumber(tx.amount)}</div>
-            <div class="history-balance tabular-nums">${formatNumber(tx.before)} → ${formatNumber(tx.after)}</div>
+            <div class="history-amount tabular-nums ${textCls}">${sign}${formatNumber(tx.amount)}</div>
+            <div class="history-after tabular-nums">${formatNumber(tx.before)} → ${formatNumber(tx.after)}</div>
           </div>
         </article>
       `;
@@ -332,55 +418,34 @@ function renderSelectedHistory() {
     .join('');
 }
 
-function selectDevice(deviceId) {
-  selectedDeviceId = deviceId;
-  setCreditError('');
-
-  if (unsubSelTx) {
-    unsubSelTx();
-    unsubSelTx = null;
-  }
-
-  renderUserList();
-  renderSelectedUser();
-
-  if (selectedDeviceId) {
-    unsubSelTx = store.subscribeDeviceTransactions(selectedDeviceId, (list) => {
-      selectedDeviceTx = list;
-      renderSelectedHistory();
-    });
-  }
-}
-
 function enterDashboard(session) {
   isLoggedIn = true;
   sessionStorage.setItem(ADMIN_AUTH_FLAG, myIdentity.deviceId);
 
   els.loginView.style.display = 'none';
-  els.dashboardView.style.display = 'block';
+  els.dashboardView.style.display = 'flex';
   els.logoutBtn.style.display = 'inline-flex';
   els.openPassModalBtn.style.display = 'inline-flex';
+  els.mobileMenuWrap.style.display = '';
 
-  els.activeAdminDeviceText.textContent = `${session.deviceLabel} (เข้าใช้งานเมื่อ ${formatDateTime(session.lockedAt)})`;
+  els.activeAdminDeviceText.textContent = `${session.deviceLabel} (${formatDateTime(session.lockedAt)})`;
   els.activeAdminDeviceId.textContent = session.deviceId;
 
   if (store.mode === 'local') {
     els.dashModeBanner.style.display = 'flex';
   }
 
-  // Subscribe to all users & transactions in real-time
   if (unsubUsers) unsubUsers();
   if (unsubAllTx) unsubAllTx();
 
   unsubUsers = store.subscribeAllUsers((users) => {
     allUsers = users;
     if (selectedDeviceId && !users.some((u) => u.deviceId === selectedDeviceId)) {
-      selectedDeviceId = null;
-      selectedDeviceTx = [];
+      closePlayerDrawer();
     }
     renderStats();
-    renderUserList();
-    renderSelectedUser();
+    renderPlayerGrid();
+    if (selectedDeviceId) renderDrawerHeader();
   });
 
   unsubAllTx = store.subscribeAllTransactions((txs) => {
@@ -388,14 +453,13 @@ function enterDashboard(session) {
     renderStats();
   });
 
-  // Refresh online badges periodically
   clearInterval(adminHeartbeatTimer);
   adminHeartbeatTimer = setInterval(() => {
     if (!isLoggedIn) return;
     store.heartbeatAdminSession(myIdentity.deviceId).catch(() => {});
     renderStats();
-    renderUserList();
-    renderSelectedUser();
+    renderPlayerGrid();
+    if (selectedDeviceId) renderDrawerHeader();
   }, 15_000);
 }
 
@@ -403,6 +467,8 @@ function exitDashboard(reasonMessage = '') {
   isLoggedIn = false;
   sessionStorage.removeItem(ADMIN_AUTH_FLAG);
   clearInterval(adminHeartbeatTimer);
+  closePlayerDrawer();
+  closeMobileMenu();
 
   if (unsubUsers) {
     unsubUsers();
@@ -412,18 +478,12 @@ function exitDashboard(reasonMessage = '') {
     unsubAllTx();
     unsubAllTx = null;
   }
-  if (unsubSelTx) {
-    unsubSelTx();
-    unsubSelTx = null;
-  }
-
-  selectedDeviceId = null;
-  selectedDeviceTx = [];
 
   els.dashboardView.style.display = 'none';
   els.loginView.style.display = 'grid';
   els.logoutBtn.style.display = 'none';
   els.openPassModalBtn.style.display = 'none';
+  els.mobileMenuWrap.style.display = 'none';
   els.adminPassword.value = '';
 
   if (reasonMessage) {
@@ -437,7 +497,7 @@ async function handleLogin(force = false) {
   const password = els.adminPassword.value;
 
   if (!username || !password) {
-    setLoginError('กรุณากรอกชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน');
+    setLoginError('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน');
     return;
   }
 
@@ -464,19 +524,60 @@ async function handleLogin(force = false) {
 
     if (!claim.ok) {
       updateLockedBanner(claim.lockedBy);
-      setLoginError(
-        'ไม่สามารถเข้าสู่ระบบได้ เนื่องจากบัญชีแอดมินกำลังล็อคใช้งานอยู่บนเครื่องอื่น กรุณาออกจากระบบที่เครื่องเดิมก่อน'
-      );
+      setLoginError('บัญชีแอดมินถูกล็อคอยู่บนเครื่องอื่น กรุณาออกจากระบบที่เครื่องเดิมก่อน');
       return;
     }
 
     enterDashboard(claim.session);
-    showToast('เข้าสู่ระบบแอดมินสำเร็จ และล็อคสิทธิ์กับเครื่องนี้แล้ว', 'success');
+    showToast('เข้าสู่ระบบแอดมินและล็อคเครื่องนี้แล้ว', 'success');
   } catch (err) {
     console.error(err);
-    setLoginError(`เกิดข้อผิดพลาดในการเข้าสู่ระบบ: ${err.message || err}`);
+    setLoginError(`เข้าสู่ระบบไม่สำเร็จ: ${err.message || err}`);
   } finally {
     els.loginSubmitBtn.disabled = false;
+  }
+}
+
+async function handleLogout() {
+  closeMobileMenu();
+  try {
+    await store.releaseAdminSession(myIdentity.deviceId);
+  } catch {
+    // Ignore
+  }
+  exitDashboard();
+  showToast('ออกจากระบบและปลดล็อคเครื่องแอดมินแล้ว', 'success');
+}
+
+async function submitCreditChange({ type, amountInput, noteInput, errorEl, submitBtn }) {
+  setPaneError(errorEl, '');
+  if (!selectedDeviceId) return;
+
+  const amount = Number(amountInput.value);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    setPaneError(errorEl, 'กรุณาระบุจำนวนเครดิตที่มากกว่า 0');
+    return;
+  }
+
+  submitBtn.disabled = true;
+  try {
+    const { user, tx } = await store.adjustCredits({
+      deviceId: selectedDeviceId,
+      type,
+      amount,
+      note: noteInput.value,
+      adminUser: APP_CONFIG.admin.username
+    });
+    amountInput.value = '';
+    noteInput.value = '';
+    showToast(
+      `${tx.type === 'add' ? 'เพิ่ม' : 'ลด'}เครดิต ${user.username} ${tx.type === 'add' ? '+' : '-'}${formatNumber(tx.amount)} (คงเหลือ ${formatNumber(tx.after)})`,
+      tx.type === 'add' ? 'success' : 'danger'
+    );
+  } catch (err) {
+    setPaneError(errorEl, err.message || 'ไม่สามารถทำรายการได้');
+  } finally {
+    submitBtn.disabled = false;
   }
 }
 
@@ -512,8 +613,16 @@ function exportDeviceCsv() {
   showToast(`ส่งออกประวัติของ ${user.username} แล้ว`, 'success');
 }
 
+function openPasswordModal() {
+  closeMobileMenu();
+  els.newPassInput.value = '';
+  els.newPassHashOut.value = '';
+  els.passwordModal.classList.add('open');
+  els.newPassInput.focus();
+}
+
 function setupEvents() {
-  // Login form
+  // Login & Password Toggle
   els.loginForm.addEventListener('submit', (e) => {
     e.preventDefault();
     handleLogin(false);
@@ -521,32 +630,38 @@ function setupEvents() {
 
   els.forceTakeoverBtn.addEventListener('click', () => {
     openConfirmDialog(
-      'บังคับย้ายสิทธิ์แอดมินมาเครื่องนี้?',
-      'เครื่องแอดมินเดิมจะถูกตัดการเชื่อมต่อทันที คุณต้องการดำเนินการต่อหรือไม่',
+      'บังคับย้ายสิทธิ์แอดมินมาเครื่องนี้',
+      'เครื่องแอดมินเดิมจะถูกตัดการเชื่อมต่อทันที ต้องการดำเนินการต่อหรือไม่',
       () => handleLogin(true)
     );
   });
 
   els.togglePasswordBtn.addEventListener('click', () => {
-    const isPass = els.adminPassword.type === 'password';
-    els.adminPassword.type = isPass ? 'text' : 'password';
+    els.adminPassword.type = els.adminPassword.type === 'password' ? 'text' : 'password';
   });
 
-  // Logout & unlock admin device
-  els.logoutBtn.addEventListener('click', async () => {
-    try {
-      await store.releaseAdminSession(myIdentity.deviceId);
-    } catch {
-      // Ignore
+  // Topbar Actions (Desktop + Mobile Menu)
+  els.logoutBtn.addEventListener('click', handleLogout);
+  els.mobileLogoutBtn.addEventListener('click', handleLogout);
+  els.openPassModalBtn.addEventListener('click', openPasswordModal);
+  els.mobilePassBtn.addEventListener('click', openPasswordModal);
+
+  els.mobileMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = els.mobileMenuPop.classList.toggle('open');
+    els.mobileMenuBtn.setAttribute('aria-expanded', String(open));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!els.mobileMenuWrap.contains(e.target)) {
+      closeMobileMenu();
     }
-    exitDashboard();
-    showToast('ออกจากระบบและปลดล็อคเครื่องแอดมินเรียบร้อย', 'success');
   });
 
-  // Search & user filter
+  // Board Search & Filter
   els.userSearchInput.addEventListener('input', (e) => {
     userSearchQuery = e.target.value;
-    renderUserList();
+    renderPlayerGrid();
   });
 
   for (const tab of els.userFilterTabs) {
@@ -557,24 +672,88 @@ function setupEvents() {
         t.classList.toggle('active', active);
         t.setAttribute('aria-selected', String(active));
       }
-      renderUserList();
+      renderPlayerGrid();
     });
   }
 
-  // Operation toggle
-  els.opAddBtn.addEventListener('click', () => setOperation('add'));
-  els.opSubBtn.addEventListener('click', () => setOperation('subtract'));
+  // Drawer Open / Close / Action Menu Tabs
+  els.closeDrawerBtn.addEventListener('click', closePlayerDrawer);
+  els.drawerBackdrop.addEventListener('click', closePlayerDrawer);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (els.confirmModal.classList.contains('open')) closeConfirmDialog();
+      else if (els.passwordModal.classList.contains('open')) els.passwordModal.classList.remove('open');
+      else if (els.playerDrawer.classList.contains('open')) closePlayerDrawer();
+    }
+  });
 
-  // Quick amount buttons
-  for (const btn of els.quickBtns) {
+  for (const btn of els.menuActionBtns) {
     btn.addEventListener('click', () => {
-      els.creditAmountInput.value = btn.dataset.quick;
-      setCreditError('');
-      els.creditAmountInput.focus();
+      switchDrawerPane(btn.dataset.pane);
     });
   }
 
-  // Save nickname
+  // Add Credits Quick Chips & Submit
+  for (const btn of els.addQuickBtns) {
+    btn.addEventListener('click', () => {
+      els.addAmountInput.value = btn.dataset.addQuick;
+      setPaneError(els.addFormError, '');
+    });
+  }
+
+  els.addCreditForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCreditChange({
+      type: 'add',
+      amountInput: els.addAmountInput,
+      noteInput: els.addNoteInput,
+      errorEl: els.addFormError,
+      submitBtn: els.addSubmitBtn
+    });
+  });
+
+  // Subtract Credits Quick Chips & Submit
+  for (const btn of els.subQuickBtns) {
+    btn.addEventListener('click', () => {
+      els.subAmountInput.value = btn.dataset.subQuick;
+      setPaneError(els.subFormError, '');
+    });
+  }
+
+  els.subAllQuickBtn.addEventListener('click', () => {
+    const user = allUsers.find((u) => u.deviceId === selectedDeviceId);
+    if (!user) return;
+    els.subAmountInput.value = Number(user.credits || 0);
+    setPaneError(els.subFormError, '');
+  });
+
+  els.subCreditForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCreditChange({
+      type: 'subtract',
+      amountInput: els.subAmountInput,
+      noteInput: els.subNoteInput,
+      errorEl: els.subFormError,
+      submitBtn: els.subSubmitBtn
+    });
+  });
+
+  // Per-Device History Filter & CSV
+  for (const tab of els.txFilterTabs) {
+    tab.addEventListener('click', () => {
+      txFilter = tab.dataset.txFilter || 'all';
+      for (const t of els.txFilterTabs) {
+        const active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      }
+      renderDrawerHistory();
+    });
+  }
+
+  els.exportCsvBtn.addEventListener('click', exportDeviceCsv);
+
+  // Manage Device Actions
   els.saveNicknameBtn.addEventListener('click', async () => {
     if (!selectedDeviceId) return;
     try {
@@ -585,67 +764,36 @@ function setupEvents() {
     }
   });
 
-  // Credit adjust submit
-  els.creditForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    setCreditError('');
-    if (!selectedDeviceId) return;
-
-    const amount = Number(els.creditAmountInput.value);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setCreditError('กรุณาระบุจำนวนเครดิตที่มากกว่า 0');
-      return;
-    }
-
-    els.creditSubmitBtn.disabled = true;
+  els.copyPlayerCodeBtn.addEventListener('click', async () => {
+    const user = allUsers.find((u) => u.deviceId === selectedDeviceId);
+    if (!user) return;
     try {
-      const { user, tx } = await store.adjustCredits({
-        deviceId: selectedDeviceId,
-        type: currentOp,
-        amount,
-        note: els.creditNoteInput.value,
-        adminUser: APP_CONFIG.admin.username
-      });
-      els.creditAmountInput.value = '';
-      els.creditNoteInput.value = '';
-      showToast(
-        `${tx.type === 'add' ? 'เพิ่ม' : 'ลด'}เครดิต ${user.username} ${tx.type === 'add' ? '+' : '-'}${formatNumber(tx.amount)} (คงเหลือ ${formatNumber(tx.after)})`,
-        tx.type === 'add' ? 'success' : 'danger'
-      );
-    } catch (err) {
-      setCreditError(err.message || 'ไม่สามารถทำรายการได้');
-    } finally {
-      els.creditSubmitBtn.disabled = false;
+      await navigator.clipboard.writeText(user.username);
+      showToast(`คัดลอกรหัส ${user.username} แล้ว`, 'success');
+    } catch {
+      const temp = document.createElement('textarea');
+      temp.value = user.username;
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      temp.remove();
+      showToast(`คัดลอกรหัส ${user.username} แล้ว`, 'success');
     }
   });
 
-  // Per-device tx filters
-  for (const tab of els.txFilterTabs) {
-    tab.addEventListener('click', () => {
-      txFilter = tab.dataset.txFilter || 'all';
-      for (const t of els.txFilterTabs) {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
-      }
-      renderSelectedHistory();
-    });
-  }
-
-  // Export CSV
-  els.exportCsvBtn.addEventListener('click', exportDeviceCsv);
-
-  // Delete / Reset Device
   els.deleteDeviceBtn.addEventListener('click', () => {
     const user = allUsers.find((u) => u.deviceId === selectedDeviceId);
     if (!user) return;
     openConfirmDialog(
-      `รีเซ็ตเครื่อง ${user.username}?`,
-      `ยอดเครดิต (${formatNumber(user.credits)}) และประวัติทั้งหมดของเครื่องนี้จะถูกลบออก และเครื่องนี้จะได้รหัสสุ่มใหม่เมื่อเข้าเว็บอีกครั้ง`,
+      `รีเซ็ตเครื่อง ${user.username}`,
+      `ยอดเครดิต (${formatNumber(user.credits)}) และประวัติทั้งหมดของเครื่องนี้จะถูกลบออก`,
       async () => {
         try {
           await store.deleteDeviceAndHistory(user.deviceId);
-          showToast(`รีเซ็ตเครื่อง ${user.username} เรียบร้อยแล้ว`, 'warning');
+          closePlayerDrawer();
+          showToast(`รีเซ็ตเครื่อง ${user.username} เรียบร้อย`, 'warning');
         } catch (err) {
           showToast(err.message || 'ลบข้อมูลไม่สำเร็จ', 'danger');
         }
@@ -662,24 +810,13 @@ function setupEvents() {
   });
 
   // Password Hash Modal
-  els.openPassModalBtn.addEventListener('click', () => {
-    els.newPassInput.value = '';
-    els.newPassHashOut.value = '';
-    els.passwordModal.classList.add('open');
-    els.newPassInput.focus();
-  });
-
   els.closePassModalBtn.addEventListener('click', () => {
     els.passwordModal.classList.remove('open');
   });
 
   els.newPassInput.addEventListener('input', async () => {
     const val = els.newPassInput.value;
-    if (!val) {
-      els.newPassHashOut.value = '';
-      return;
-    }
-    els.newPassHashOut.value = await sha256Hex(val);
+    els.newPassHashOut.value = val ? await sha256Hex(val) : '';
   });
 
   els.copyHashBtn.addEventListener('click', async () => {
@@ -687,7 +824,7 @@ function setupEvents() {
     if (!hash) return;
     try {
       await navigator.clipboard.writeText(hash);
-      showToast('คัดลอก SHA-256 Hash แล้ว นำไปใส่ใน js/config.js ได้เลย', 'success');
+      showToast('คัดลอก SHA-256 Hash แล้ว', 'success');
     } catch {
       els.newPassHashOut.select();
       document.execCommand('copy');
@@ -704,27 +841,25 @@ async function bootstrap() {
     store = await getStore();
     myIdentity = await getOrCreateDeviceIdentity();
 
-    els.loginDeviceLabel.textContent = `เครื่องนี้: ${myIdentity.deviceLabel}`;
+    els.loginDeviceLabel.textContent = myIdentity.deviceLabel;
 
     if (store.mode === 'local') {
       els.loginModeBanner.style.display = 'flex';
-      els.adminLiveText.textContent = 'Local เรียลไทม์';
+      els.adminLiveText.textContent = 'Local สด';
     } else {
-      els.adminLiveText.textContent = 'Cloud เรียลไทม์';
+      els.adminLiveText.textContent = 'Cloud สด';
     }
 
-    // เฝ้าดูสถานะล็อคแอดมิน 1 เครื่องแบบเรียลไทม์
     store.subscribeAdminSession((session) => {
       updateLockedBanner(session);
 
       if (isLoggedIn) {
         if (!session || !session.active || session.deviceId !== myIdentity.deviceId) {
-          exitDashboard('เซสชันแอดมินของเครื่องนี้ถูกปลดล็อคหรือย้ายไปเครื่องอื่นแล้ว');
+          exitDashboard('เซสชันแอดมินถูกปลดล็อคหรือย้ายไปเครื่องอื่นแล้ว');
         }
       }
     });
 
-    // กู้คืนเซสชันถ้าเครื่องนี้เป็นเครื่องแอดมินที่ล็อคอยู่และเพิ่งรีเฟรชหน้า
     const savedFlag = sessionStorage.getItem(ADMIN_AUTH_FLAG);
     const currentSession = await store.getAdminSession();
     if (

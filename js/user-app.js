@@ -1,7 +1,7 @@
 /**
  * หน้าผู้ใช้งานทั่วไป (User Portal)
- * - สุ่มรหัสผู้ใช้ (User) อัตโนมัติและล็อคติดกับเครื่อง (PC / Mobile)
- * - แสดงยอดเครดิตอัพเดทแบบเรียลไทม์ทันทีที่แอดมินเพิ่มหรือลด
+ * - สุ่มรหัสผู้เล่นอัตโนมัติและล็อคประจำเครื่อง (PC / Mobile)
+ * - แสดงยอดเครดิตอัพเดทเรียลไทม์
  * - แสดงประวัติการเพิ่ม/ลดเครดิตเฉพาะเครื่องนี้
  */
 
@@ -31,7 +31,7 @@ const els = {
   historySubtitle: document.getElementById('historySubtitle'),
   historyList: document.getElementById('historyList'),
   toastContainer: document.getElementById('toastContainer'),
-  filterTabs: Array.from(document.querySelectorAll('.filter-tab'))
+  filterTabs: Array.from(document.querySelectorAll('.seg-btn'))
 };
 
 let currentUser = null;
@@ -46,9 +46,7 @@ function showToast(message, type = 'success') {
   toast.className = `toast ${type}`;
   toast.textContent = message;
   els.toastContainer.appendChild(toast);
-  setTimeout(() => {
-    toast.remove();
-  }, 3600);
+  setTimeout(() => toast.remove(), 3400);
 }
 
 function animateBalanceChange(prev, next) {
@@ -57,28 +55,27 @@ function animateBalanceChange(prev, next) {
 
   const isAdd = diff > 0;
   els.creditBalance.classList.remove('flash-add', 'flash-subtract');
-  // Force reflow for crisp restart
   void els.creditBalance.offsetWidth;
   els.creditBalance.classList.add(isAdd ? 'flash-add' : 'flash-subtract');
 
   els.creditDelta.textContent = `${isAdd ? '+' : ''}${formatNumber(diff)}`;
-  els.creditDelta.className = `credit-delta-chip tabular-nums show ${isAdd ? 'add' : 'subtract'}`;
+  els.creditDelta.className = `ledger-delta tabular-nums show ${isAdd ? 'add' : 'subtract'}`;
 
   clearTimeout(flashTimer);
   clearTimeout(deltaTimer);
 
   flashTimer = setTimeout(() => {
     els.creditBalance.classList.remove('flash-add', 'flash-subtract');
-  }, 900);
+  }, 800);
 
   deltaTimer = setTimeout(() => {
     els.creditDelta.classList.remove('show');
-  }, 3500);
+  }, 3200);
 
   showToast(
     isAdd
-      ? `แอดมินเพิ่มเครดิต +${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`
-      : `แอดมินลดเครดิต ${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`,
+      ? `เพิ่มเครดิต +${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`
+      : `ลดเครดิต ${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`,
     isAdd ? 'success' : 'danger'
   );
 }
@@ -95,10 +92,10 @@ function renderUser(user) {
 
   els.creditBalance.textContent = formatNumber(nextBalance);
   els.userCode.textContent = user.username;
-  els.deviceTypeLabel.textContent = `อุปกรณ์: ${user.deviceLabel || '-'}`;
-  els.deviceShortId.textContent = `ID: ${user.deviceId}`;
+  els.deviceTypeLabel.textContent = user.deviceLabel || '-';
+  els.deviceShortId.textContent = user.deviceId;
   els.deviceLockText.textContent =
-    user.deviceType === 'mobile' ? 'ล็อคเครื่องมือถือนี้แล้ว' : 'ล็อคเครื่อง PC นี้แล้ว';
+    user.deviceType === 'mobile' ? 'ล็อคมือถือนี้แล้ว' : 'ล็อค PC นี้แล้ว';
   els.totalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
   els.totalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
 }
@@ -111,17 +108,17 @@ function renderHistory() {
 
   els.historySubtitle.textContent =
     allTransactions.length > 0
-      ? `ทั้งหมด ${allTransactions.length.toLocaleString('th-TH')} รายการ (เฉพาะอุปกรณ์นี้)`
-      : 'แสดงรายการทั้งหมดเฉพาะอุปกรณ์ที่ล็อคอยู่';
+      ? `${allTransactions.length.toLocaleString('th-TH')} รายการ`
+      : 'แสดงรายการเฉพาะอุปกรณ์ที่ล็อคอยู่';
 
   if (filtered.length === 0) {
     els.historyList.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state-title">ยังไม่มีประวัติรายการ</div>
-        <div class="empty-state-desc">
+        <div class="empty-title">ยังไม่มีประวัติรายการ</div>
+        <div class="empty-desc">
           ${
             activeFilter === 'all'
-              ? 'ส่งรหัสผู้ใช้ด้านบนให้แอดมิน เมื่อมีการเพิ่มหรือลดเครดิต รายการจะแสดงที่นี่ทันที'
+              ? 'ส่งรหัสด้านบนให้แอดมิน เมื่อมีการเพิ่มหรือลดเครดิต รายการจะแสดงที่นี่ทันที'
               : 'ไม่มีรายการในหมวดหมู่ที่เลือก'
           }
         </div>
@@ -135,19 +132,19 @@ function renderHistory() {
       const isAdd = tx.type === 'add';
       const sign = isAdd ? '+' : '-';
       const cls = isAdd ? 'add' : 'subtract';
-      const textCls = isAdd ? 'text-success' : 'text-danger';
+      const textCls = isAdd ? 'text-positive' : 'text-negative';
       return `
-        <article class="history-item">
+        <article class="history-row">
           <div class="history-left">
-            <div class="history-icon ${cls}" aria-hidden="true">${sign}</div>
-            <div class="history-info">
+            <div class="history-glyph ${cls}" aria-hidden="true">${sign}</div>
+            <div class="history-text">
               <div class="history-note">${escapeHtml(tx.note || (isAdd ? 'เพิ่มเครดิต' : 'ลดเครดิต'))}</div>
               <div class="history-time tabular-nums">${escapeHtml(formatDateTime(tx.timestamp))}</div>
             </div>
           </div>
           <div class="history-right">
-            <div class="history-delta tabular-nums ${textCls}">${sign}${formatNumber(tx.amount)}</div>
-            <div class="history-balance tabular-nums">คงเหลือ ${formatNumber(tx.after)}</div>
+            <div class="history-amount tabular-nums ${textCls}">${sign}${formatNumber(tx.amount)}</div>
+            <div class="history-after tabular-nums">คงเหลือ ${formatNumber(tx.after)}</div>
           </div>
         </article>
       `;
@@ -161,7 +158,6 @@ async function copyUserCode() {
     await navigator.clipboard.writeText(currentUser.username);
     showToast(`คัดลอกรหัส ${currentUser.username} แล้ว`, 'success');
   } catch {
-    // Fallback for older mobile browsers
     const temp = document.createElement('textarea');
     temp.value = currentUser.username;
     temp.style.position = 'fixed';
@@ -202,7 +198,7 @@ async function bootstrap() {
       els.modeBanner.style.display = 'flex';
     } else {
       els.liveBadge.innerHTML =
-        '<span class="status-dot online" aria-hidden="true"></span><span>Cloud เรียลไทม์</span>';
+        '<span class="status-dot online" aria-hidden="true"></span><span>Cloud สด</span>';
     }
 
     const identity = await getOrCreateDeviceIdentity();
@@ -210,27 +206,23 @@ async function bootstrap() {
     const activeDeviceId = user.deviceId;
     renderUser(user);
 
-    // Subscribe real-time user balance
     store.subscribeUser(activeDeviceId, async (updatedUser) => {
       if (!updatedUser) {
-        // กรณีแอดมินรีเซ็ต/ลบเครื่องนี้ ให้ลงทะเบียนเครื่องใหม่ทันที
         const freshIdentity = await getOrCreateDeviceIdentity();
         const recreated = await store.registerOrRestoreUser(freshIdentity);
         lastKnownBalance = Number(recreated.credits || 0);
         renderUser(recreated);
-        showToast('แอดมินได้รีเซ็ตข้อมูลเครื่องนี้แล้ว ระบบสร้างรหัสใหม่ให้เรียบร้อย', 'warning');
+        showToast('แอดมินรีเซ็ตเครื่องนี้แล้ว ระบบสร้างรหัสใหม่ให้เรียบร้อย', 'warning');
         return;
       }
       renderUser(updatedUser);
     });
 
-    // Subscribe real-time per-device transaction history
     store.subscribeDeviceTransactions(activeDeviceId, (txList) => {
       allTransactions = txList;
       renderHistory();
     });
 
-    // Heartbeat presence (ทุก 15 วินาที)
     const heartbeat = setInterval(() => {
       if (document.visibilityState === 'visible') {
         store.updateUserPresence(activeDeviceId, true).catch(() => {});
@@ -249,7 +241,7 @@ async function bootstrap() {
     console.error(err);
     els.userCode.textContent = 'เชื่อมต่อไม่สำเร็จ';
     els.historyList.innerHTML = `
-      <div class="form-alert">
+      <div class="alert-box">
         ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ${escapeHtml(err.message || err)}
       </div>
     `;
