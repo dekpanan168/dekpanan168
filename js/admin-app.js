@@ -56,6 +56,12 @@ const els = {
   userFilterTabs: Array.from(document.querySelectorAll('[data-user-filter]')),
   playerGrid: document.getElementById('playerGrid'),
 
+  // Hi-Lo Table Lock Controls
+  hiloModeBtns: Array.from(document.querySelectorAll('[data-hilo-mode]')),
+  hiloLockSlider: document.getElementById('hiloLockSlider'),
+  hiloLockValueTag: document.getElementById('hiloLockValueTag'),
+  hiloLockPctLabel: document.getElementById('hiloLockPctLabel'),
+
   // Drawer / Bottom Sheet (with fallback IDs for stale browser HTML cache)
   drawerBackdrop: document.getElementById('drawerBackdrop'),
   playerDrawer: document.getElementById('playerDrawer'),
@@ -131,6 +137,7 @@ let adminHeartbeatTimer = null;
 let unsubUsers = null;
 let unsubAllTx = null;
 let unsubSelTx = null;
+let unsubHiloCfg = null;
 
 let allUsers = [];
 let allTransactions = [];
@@ -433,6 +440,11 @@ function enterDashboard(session) {
     renderStats();
   });
 
+  if (unsubHiloCfg) unsubHiloCfg();
+  unsubHiloCfg = store.subscribeHiLoConfig((cfg) => {
+    renderHiLoLockConfig(cfg);
+  });
+
   clearInterval(adminHeartbeatTimer);
   adminHeartbeatTimer = setInterval(() => {
     if (!isLoggedIn) return;
@@ -457,6 +469,10 @@ function exitDashboard(reasonMessage = '') {
   if (unsubAllTx) {
     unsubAllTx();
     unsubAllTx = null;
+  }
+  if (unsubHiloCfg) {
+    unsubHiloCfg();
+    unsubHiloCfg = null;
   }
 
   els.dashboardView.style.display = 'none';
@@ -593,6 +609,34 @@ function exportDeviceCsv() {
   showToast(`ส่งออกประวัติของ ${user.username} แล้ว`, 'success');
 }
 
+function renderHiLoLockConfig(cfg) {
+  const mode = (cfg && cfg.mode) || 'balanced';
+  const strength = mode === 'fair' ? 0 : Math.max(0, Math.min(95, Number(cfg && cfg.lockStrength !== undefined ? cfg.lockStrength : 70)));
+  if (els.hiloLockSlider) els.hiloLockSlider.value = String(strength);
+  if (els.hiloLockPctLabel) els.hiloLockPctLabel.textContent = `${strength}%`;
+  if (els.hiloLockValueTag) {
+    els.hiloLockValueTag.textContent = mode === 'fair' || strength === 0 ? 'สุ่มปกติ' : `ล็อค ${strength}%`;
+  }
+  for (const btn of els.hiloModeBtns) {
+    btn.classList.toggle('active', btn.dataset.hiloMode === mode);
+  }
+}
+
+async function applyHiLoLockConfig(mode, lockStrength) {
+  try {
+    const saved = await store.updateHiLoConfig({ mode, lockStrength });
+    renderHiLoLockConfig(saved);
+    showToast(
+      saved.mode === 'fair' || saved.lockStrength === 0
+        ? 'ปรับโต๊ะไฮโลเป็นโหมดสุ่มปกติแล้ว'
+        : `ปรับระดับล็อคโต๊ะไฮโลเป็น ${saved.lockStrength}% แล้ว`,
+      'success'
+    );
+  } catch (err) {
+    showToast(err.message || 'บันทึกการตั้งค่าโต๊ะไม่สำเร็จ', 'danger');
+  }
+}
+
 function openPasswordModal() {
   closeMobileMenu();
   els.newPassInput.value = '';
@@ -643,6 +687,27 @@ function setupEvents() {
     userSearchQuery = e.target.value;
     renderPlayerGrid();
   });
+
+  // Hi-Lo Table Lock Controls
+  for (const btn of els.hiloModeBtns) {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.hiloMode;
+      const preset = mode === 'fair' ? 0 : mode === 'strict' ? 90 : 70;
+      applyHiLoLockConfig(mode, preset);
+    });
+  }
+
+  if (els.hiloLockSlider) {
+    els.hiloLockSlider.addEventListener('input', () => {
+      const val = Number(els.hiloLockSlider.value);
+      if (els.hiloLockPctLabel) els.hiloLockPctLabel.textContent = `${val}%`;
+    });
+    els.hiloLockSlider.addEventListener('change', () => {
+      const val = Number(els.hiloLockSlider.value);
+      const mode = val === 0 ? 'fair' : val >= 85 ? 'strict' : 'balanced';
+      applyHiLoLockConfig(mode, val);
+    });
+  }
 
   for (const tab of els.userFilterTabs) {
     tab.addEventListener('click', () => {

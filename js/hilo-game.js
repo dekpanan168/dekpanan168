@@ -39,13 +39,102 @@ export function renderDieHtml(value, mini = false) {
   return `<span class="die-face${mini ? ' mini' : ''}" data-val="${value}" aria-label="ลูกเต๋า ${value}">${cells.join('')}</span>`;
 }
 
-function fairRollDie() {
+function fairRandomFloat() {
   if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
     const arr = new Uint32Array(1);
     crypto.getRandomValues(arr);
-    return (arr[0] % 6) + 1;
+    return arr[0] / 4294967296;
   }
-  return Math.floor(Math.random() * 6) + 1;
+  return Math.random();
+}
+
+function fairRollDie() {
+  return Math.floor(fairRandomFloat() * 6) + 1;
+}
+
+function fairPick(list) {
+  return list[Math.floor(fairRandomFloat() * list.length)];
+}
+
+/**
+ * รวมยอดเดิมพันของผู้เล่นทุกคนในรอบเดียวกัน
+ */
+export function aggregateRoundBets(betsByDevice) {
+  const totals = {};
+  if (!betsByDevice || typeof betsByDevice !== 'object') return totals;
+  for (const playerBets of Object.values(betsByDevice)) {
+    if (!playerBets || typeof playerBets !== 'object') continue;
+    for (const [spot, amt] of Object.entries(playerBets)) {
+      const n = Number(amt || 0);
+      if (n > 0) {
+        totals[spot] = Math.round((Number(totals[spot] || 0) + n) * 100) / 100;
+      }
+    }
+  }
+  return totals;
+}
+
+/**
+ * สุ่มลูกเต๋าแบบระบบล็อคสมดุล (House Edge / Anti-Win-Streak)
+ * - ประเมินผลลัพธ์ที่เป็นไปได้ทั้ง 216 รูปแบบเทียบกับยอดเดิมพันรวมของโต๊ะ
+ * - คุมโอกาสไม่ให้ผู้เล่นชนะบ่อยเกินไปตามค่า lockStrength (0–95%)
+ * - ยังคงกระจายหน้าลูกเต๋าอย่างเป็นธรรมชาติ ไม่ให้ผลออกซ้ำเดิมผิดสังเกต
+ */
+export function pickBalancedDice(tableBets, config = {}, recentRounds = []) {
+  const mode = config.mode || 'balanced';
+  const baseStrength =
+    mode === 'fair'
+      ? 0
+      : Math.max(0, Math.min(95, Number(config.lockStrength ?? 70)));
+
+  const totalBet = Object.values(tableBets || {}).reduce((s, v) => s + Number(v || 0), 0);
+  if (totalBet <= 0 || baseStrength <= 0) {
+    return [fairRollDie(), fairRollDie(), fairRollDie()];
+  }
+
+  // เพิ่มแรงล็อคเล็กน้อยหากรอบก่อนหน้าผู้เล่นเพิ่งชนะติดต่อกัน
+  let effectiveProb = baseStrength / 100;
+  if (recentRounds.length > 0 && recentRounds[0] && recentRounds[0].houseLost) {
+    effectiveProb = Math.min(0.96, effectiveProb + 0.14);
+  }
+
+  if (fairRandomFloat() >= effectiveProb) {
+    return [fairRollDie(), fairRollDie(), fairRollDie()];
+  }
+
+  const lastSum = recentRounds.length > 0 ? Number(recentRounds[0].sum) : null;
+  const allOutcomes = [];
+  let minPayout = Infinity;
+
+  for (let a = 1; a <= 6; a++) {
+    for (let b = 1; b <= 6; b++) {
+      for (let c = 1; c <= 6; c++) {
+        const dice = [a, b, c];
+        const ev = evaluateHiLo(dice, tableBets);
+        if (ev.totalPayout < minPayout) minPayout = ev.totalPayout;
+        allOutcomes.push({ dice, sum: ev.sum, payout: ev.totalPayout });
+      }
+    }
+  }
+
+  // เลือกกลุ่มที่โต๊ะได้กำไร (payout < totalBet)
+  let pool = allOutcomes.filter((o) => o.payout < totalBet);
+  if (pool.length === 0) {
+    // กรณีผู้เล่นดักแทงทุกช่อง ให้เลือกกลุ่มที่จ่ายน้อยที่สุด
+    pool = allOutcomes.filter((o) => o.payout === minPayout);
+  } else if (baseStrength >= 80) {
+    // โหมดล็อคเข้ม: เน้นกลุ่มที่จ่ายต่ำสุด 40% แรกของกลุ่มที่โต๊ะชนะ
+    pool.sort((x, y) => x.payout - y.payout);
+    pool = pool.slice(0, Math.max(6, Math.ceil(pool.length * 0.45)));
+  }
+
+  // หลีกเลี่ยงผลรวมซ้ำกับรอบก่อนหน้าทันทีถ้ายังมีตัวเลือกอื่น เพื่อให้สถิติดูเป็นธรรมชาติ
+  if (lastSum !== null) {
+    const varied = pool.filter((o) => o.sum !== lastSum);
+    if (varied.length >= 6) pool = varied;
+  }
+
+  return fairPick(pool).dice;
 }
 
 /**
@@ -341,7 +430,7 @@ function saveSettledRound(set, roundId) {
 }
 
 /* ---------- Real-Time Multiplayer Loop Game Controller ---------- */
-export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
+export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showToast }) {
   const sound = new HiLoSound();
 
   const els = {
@@ -385,6 +474,7 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
   let lastBets = {};       // Previous round bets for 1-tap Rebet
   let committedRounds = new Map(); // roundId -> roundData from Firebase/Local
   let sharedRoundsList = [];
+  let hiloConfig = { mode: 'balanced', lockStrength: 70 };
   let settledRounds = loadSettledRounds();
   let lastCountdownSec = null;
   let revealedRoundId = null;
@@ -562,8 +652,15 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
     if (pendingCommitRoundId === roundId) return null;
     pendingCommitRoundId = roundId;
 
-    const dice = [fairRollDie(), fairRollDie(), fairRollDie()];
-    const meta = evaluateHiLo(dice, {});
+    // อ่านยอดเดิมพันรวมของผู้เล่นทุกคนในรอบนี้ (รวมยอดของเครื่องนี้ด้วยเผื่อกำลังซิงค์)
+    const betsByDevice = await store.getHiLoRoundBets(roundId);
+    if (deviceId && Object.keys(lockedBets).length > 0) {
+      betsByDevice[deviceId] = lockedBets;
+    }
+    const tableBets = aggregateRoundBets(betsByDevice);
+
+    const dice = pickBalancedDice(tableBets, hiloConfig, sharedRoundsList);
+    const meta = evaluateHiLo(dice, tableBets);
     const candidate = {
       roundId,
       dice,
@@ -573,6 +670,7 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
       is11: meta.is11,
       isLow: meta.isLow,
       isHigh: meta.isHigh,
+      houseLost: meta.totalBet > 0 && meta.totalPayout > meta.totalBet,
       rolledAt: serverNow()
     };
 
@@ -720,8 +818,13 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
         }
       }, shakeDelay);
 
-      // Race-free commit of the shared authoritative dice for this round
-      ensureRoundCommitted(roundId);
+      // รอ 450ms ให้เดิมพันวินาทีสุดท้ายซิงค์ครบทุกเครื่อง แล้วค่อยสุ่มและล็อคผลร่วมกัน
+      const commitDelay = Math.max(0, 450 - Math.max(0, elapsedMs - BET_END_MS));
+      setTimeout(() => {
+        if (currentRoundId === roundId) {
+          ensureRoundCommitted(roundId);
+        }
+      }, commitDelay);
       return;
     }
 
@@ -808,7 +911,15 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
     currentBets[spotKey] = Math.round((Number(currentBets[spotKey] || 0) + addAmt) * 100) / 100;
     sound.chip();
     renderBets();
+    if (deviceId && currentRoundId !== null) {
+      store.setHiLoRoundBet(currentRoundId, deviceId, currentBets);
+    }
   }
+
+  // Subscribe to Hi-Lo table lock config (controlled in real-time by Admin)
+  store.subscribeHiLoConfig((cfg) => {
+    if (cfg) hiloConfig = cfg;
+  });
 
   // Subscribe to Firebase Server Time Offset (keeps all devices in sync)
   store.subscribeServerTimeOffset((offset) => {
@@ -859,6 +970,9 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
     if (currentPhase !== 'betting') return;
     currentBets = {};
     renderBets();
+    if (deviceId && currentRoundId !== null) {
+      store.setHiLoRoundBet(currentRoundId, deviceId, {});
+    }
   });
 
   els.rebetBtn.addEventListener('click', () => {
@@ -873,6 +987,9 @@ export function initHiLoGame({ store, getBalance, onSettleRound, showToast }) {
     currentBets = { ...lastBets };
     sound.chip();
     renderBets();
+    if (deviceId && currentRoundId !== null) {
+      store.setHiLoRoundBet(currentRoundId, deviceId, currentBets);
+    }
   });
 
   els.soundBtn.addEventListener('click', () => {

@@ -53,13 +53,23 @@ class LocalRealtimeStore {
           fingerprints: parsed.fingerprints || {},
           transactions: parsed.transactions || {},
           hiloRounds: parsed.hiloRounds || {},
+          hiloBets: parsed.hiloBets || {},
+          hiloConfig: parsed.hiloConfig || { mode: 'balanced', lockStrength: 70 },
           adminSession: parsed.adminSession || null
         };
       }
     } catch {
       // Fallback empty
     }
-    return { users: {}, fingerprints: {}, transactions: {}, hiloRounds: {}, adminSession: null };
+    return {
+      users: {},
+      fingerprints: {},
+      transactions: {},
+      hiloRounds: {},
+      hiloBets: {},
+      hiloConfig: { mode: 'balanced', lockStrength: 70 },
+      adminSession: null
+    };
   }
 
   _writeDB(db) {
@@ -410,6 +420,46 @@ class LocalRealtimeStore {
     this.listeners.add(fn);
     fn(this._readDB());
     return () => this.listeners.delete(fn);
+  }
+
+  async setHiLoRoundBet(roundId, deviceId, bets) {
+    const db = this._readDB();
+    const rKey = String(roundId);
+    if (!db.hiloBets[rKey]) db.hiloBets[rKey] = {};
+    const hasBets = bets && Object.values(bets).some((v) => Number(v) > 0);
+    if (hasBets) {
+      db.hiloBets[rKey][deviceId] = bets;
+    } else {
+      delete db.hiloBets[rKey][deviceId];
+    }
+    // Keep only recent 10 rounds of bets locally
+    const keys = Object.keys(db.hiloBets).sort((a, b) => Number(a) - Number(b));
+    while (keys.length > 10) {
+      delete db.hiloBets[keys.shift()];
+    }
+    this._writeDB(db);
+  }
+
+  async getHiLoRoundBets(roundId) {
+    const db = this._readDB();
+    return db.hiloBets[String(roundId)] || {};
+  }
+
+  subscribeHiLoConfig(callback) {
+    const fn = (db) => callback(db.hiloConfig || { mode: 'balanced', lockStrength: 70 });
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  async updateHiLoConfig(config) {
+    const db = this._readDB();
+    db.hiloConfig = {
+      mode: config.mode || 'balanced',
+      lockStrength: Math.max(0, Math.min(95, Number(config.lockStrength ?? 70)))
+    };
+    this._writeDB(db);
+    return db.hiloConfig;
   }
 }
 
@@ -843,6 +893,48 @@ class FirebaseRealtimeStore {
       const list = Object.values(val).sort((a, b) => Number(b.roundId || 0) - Number(a.roundId || 0));
       callback(list);
     });
+  }
+
+  async setHiLoRoundBet(roundId, deviceId, bets) {
+    const { ref, set, remove } = this.fbDbMod;
+    const betRef = ref(this.db, `hiloBets/${roundId}/${deviceId}`);
+    const hasBets = bets && Object.values(bets).some((v) => Number(v) > 0);
+    try {
+      if (hasBets) {
+        await set(betRef, bets);
+      } else {
+        await remove(betRef);
+      }
+    } catch {
+      // Ignore if rules not yet updated
+    }
+  }
+
+  async getHiLoRoundBets(roundId) {
+    const { ref, get } = this.fbDbMod;
+    try {
+      const snap = await get(ref(this.db, `hiloBets/${roundId}`));
+      return snap.exists() ? snap.val() : {};
+    } catch {
+      return {};
+    }
+  }
+
+  subscribeHiLoConfig(callback) {
+    const { ref, onValue } = this.fbDbMod;
+    return onValue(ref(this.db, 'hiloConfig'), (snap) => {
+      callback(snap.exists() ? snap.val() : { mode: 'balanced', lockStrength: 70 });
+    });
+  }
+
+  async updateHiLoConfig(config) {
+    const { ref, set } = this.fbDbMod;
+    const clean = {
+      mode: config.mode || 'balanced',
+      lockStrength: Math.max(0, Math.min(95, Number(config.lockStrength ?? 70)))
+    };
+    await set(ref(this.db, 'hiloConfig'), clean);
+    return clean;
   }
 }
 

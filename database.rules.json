@@ -29,6 +29,18 @@
         ".write": "auth != null || (!data.exists() && newData.exists() && newData.hasChildren(['roundId', 'dice', 'sum']))"
       }
     },
+    "hiloBets": {
+      ".read": true,
+      "$roundId": {
+        "$deviceId": {
+          ".write": true
+        }
+      }
+    },
+    "hiloConfig": {
+      ".read": true,
+      ".write": "auth != null"
+    },
     "adminSession": {
       ".read": true,
       ".write": "auth != null"

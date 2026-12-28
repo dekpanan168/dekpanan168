@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=4" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -175,6 +175,37 @@
         <div class="empty-state" style="grid-column: 1 / -1;">
           <div class="empty-title">กำลังโหลดรายชื่อผู้เล่น</div>
         </div>
+      </div>
+    </section>
+
+    <!-- HI-LO TABLE LOCK CONTROL (Real-Time) -->
+    <section class="surface stack-sm" aria-label="ควบคุมโต๊ะไฮโล">
+      <div class="surface-header" style="margin-bottom: 4px;">
+        <div>
+          <h2 class="surface-title" style="font-size: 15px;">คุมโต๊ะไฮโล (ระบบล็อค)</h2>
+          <p class="surface-meta">ปรับโอกาสคุมไม่ให้ผู้เล่นชนะบ่อยเกินไป (มีผลทันทีในรอบถัดไป)</p>
+        </div>
+        <span class="tag tabular-nums" id="hiloLockValueTag">ล็อค 70%</span>
+      </div>
+
+      <div class="segmented" style="width: 100%;" role="group" aria-label="เลือกโหมดล็อคไฮโล">
+        <button type="button" class="seg-btn" style="flex: 1;" data-hilo-mode="fair">ปกติ (0%)</button>
+        <button type="button" class="seg-btn active" style="flex: 1;" data-hilo-mode="balanced">ล็อคสมดุล (70%)</button>
+        <button type="button" class="seg-btn" style="flex: 1;" data-hilo-mode="strict">ล็อคเข้ม (90%)</button>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; padding-top: 4px;">
+        <label for="hiloLockSlider" class="text-muted" style="font-size: 12px; white-space: nowrap;">ระดับล็อค</label>
+        <input
+          type="range"
+          id="hiloLockSlider"
+          min="0"
+          max="95"
+          step="5"
+          value="70"
+          style="flex: 1; accent-color: var(--text-primary);"
+        />
+        <span class="mono tabular-nums" style="font-size: 13px; min-width: 36px; text-align: right;" id="hiloLockPctLabel">70%</span>
       </div>
     </section>
 
@@ -501,6 +532,6 @@
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script type="module" src="./js/admin-app.js?v=4"></script>
+  <script type="module" src="./js/admin-app.js?v=5"></script>
 </body>
 </html>

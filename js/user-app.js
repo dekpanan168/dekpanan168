@@ -299,6 +299,7 @@ async function bootstrap() {
     // Initialize Hi-Lo Game bound to live device credits & synced multiplayer loop
     initHiLoGame({
       store,
+      deviceId: activeDeviceId,
       getBalance: () => Number(currentUser ? currentUser.credits : 0),
       onSettleRound: async ({ totalBet, totalPayout, summaryNote }) => {
         isGameSettling = true;
