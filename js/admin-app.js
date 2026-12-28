@@ -11,6 +11,7 @@ import {
   getStore,
   verifyAdminCredentials,
   getDisplayName,
+  isAdminSessionActive,
   isUserOnline,
   formatNumber,
   formatDateTime,
@@ -196,7 +197,7 @@ function setPaneError(el, msg) {
 }
 
 function updateLockedBanner(session) {
-  if (session && session.active && myIdentity && session.deviceId !== myIdentity.deviceId) {
+  if (isAdminSessionActive(session) && myIdentity && session.deviceId !== myIdentity.deviceId) {
     els.lockedInfoBanner.innerHTML = `
       <strong>บัญชีแอดมินถูกล็อคอยู่บนเครื่องอื่น</strong><br />
       อุปกรณ์: ${escapeHtml(session.deviceLabel || '-')}<br />
@@ -448,11 +449,15 @@ function enterDashboard(session) {
   clearInterval(adminHeartbeatTimer);
   adminHeartbeatTimer = setInterval(() => {
     if (!isLoggedIn) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      handleAutoLogout('ออฟไลน์: ระบบออกจากหน้าแอดมินอัตโนมัติแล้ว');
+      return;
+    }
     store.heartbeatAdminSession(myIdentity.deviceId).catch(() => {});
     renderStats();
     renderPlayerGrid();
     if (selectedDeviceId) renderDrawerHeader();
-  }, 15_000);
+  }, 10_000);
 }
 
 function exitDashboard(reasonMessage = '') {
@@ -532,6 +537,17 @@ async function handleLogin(force = false) {
   } finally {
     els.loginSubmitBtn.disabled = false;
   }
+}
+
+async function handleAutoLogout(reasonMessage = '') {
+  if (!isLoggedIn) return;
+  closeMobileMenu();
+  try {
+    await store.releaseAdminSession(myIdentity.deviceId);
+  } catch {
+    // Ignore
+  }
+  exitDashboard(reasonMessage);
 }
 
 async function handleLogout() {
@@ -669,6 +685,30 @@ function setupEvents() {
   els.mobileLogoutBtn.addEventListener('click', handleLogout);
   els.openPassModalBtn.addEventListener('click', openPasswordModal);
   els.mobilePassBtn.addEventListener('click', openPasswordModal);
+
+  // ออกจากระบบแอดมินอัตโนมัติเมื่อกดลิงก์ออกไปหน้าผู้เล่น
+  for (const link of document.querySelectorAll('a[href="./index.html"]')) {
+    link.addEventListener('click', async (e) => {
+      if (!isLoggedIn) return;
+      e.preventDefault();
+      await handleAutoLogout();
+      window.location.href = './index.html';
+    });
+  }
+
+  // ออฟไลน์หรือปิดหน้าต่าง -> ออกจากระบบและปลดล็อคแอดมินอัตโนมัติ
+  window.addEventListener('offline', () => {
+    if (isLoggedIn) {
+      handleAutoLogout('การเชื่อมต่อหลุด (ออฟไลน์) ระบบออกจากระบบแอดมินอัตโนมัติแล้ว');
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (isLoggedIn && store && myIdentity) {
+      sessionStorage.removeItem(ADMIN_AUTH_FLAG);
+      store.releaseAdminSession(myIdentity.deviceId).catch(() => {});
+    }
+  });
 
   els.mobileMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -904,8 +944,8 @@ async function bootstrap() {
       updateLockedBanner(session);
 
       if (isLoggedIn) {
-        if (!session || !session.active || session.deviceId !== myIdentity.deviceId) {
-          exitDashboard('เซสชันแอดมินถูกปลดล็อคหรือย้ายไปเครื่องอื่นแล้ว');
+        if (!isAdminSessionActive(session) || session.deviceId !== myIdentity.deviceId) {
+          exitDashboard('เซสชันแอดมินหมดเวลา ออฟไลน์ หรือถูกปลดล็อคแล้ว');
         }
       }
     });
@@ -914,8 +954,7 @@ async function bootstrap() {
     const currentSession = await store.getAdminSession();
     if (
       savedFlag === myIdentity.deviceId &&
-      currentSession &&
-      currentSession.active &&
+      isAdminSessionActive(currentSession) &&
       currentSession.deviceId === myIdentity.deviceId
     ) {
       enterDashboard(currentSession);

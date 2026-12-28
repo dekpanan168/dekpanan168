@@ -321,6 +321,18 @@ async function bootstrap() {
     }
 
     const identity = await getOrCreateDeviceIdentity();
+    // ถ้าเครื่องนี้เพิ่งสลับมาจากหน้าแอดมิน ให้ปลดล็อคและออกจากระบบแอดมินอัตโนมัติทันที
+    try {
+      const adminFlag = sessionStorage.getItem('dpn_admin_logged_in_v1');
+      const curAdmin = await store.getAdminSession();
+      if (adminFlag === identity.deviceId || (curAdmin && curAdmin.deviceId === identity.deviceId)) {
+        sessionStorage.removeItem('dpn_admin_logged_in_v1');
+        await store.releaseAdminSession(identity.deviceId);
+      }
+    } catch {
+      // Ignore
+    }
+
     const user = await store.registerOrRestoreUser(identity);
     activeDeviceId = user.deviceId;
     renderUser(user);

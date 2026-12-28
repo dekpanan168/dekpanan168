@@ -11,6 +11,7 @@ import { generateRandomUsername, persistDeviceId, sha256Hex } from './device-loc
 const LOCAL_DB_KEY = 'dpn_credit_db_v1';
 const CHANNEL_NAME = 'dpn_credit_sync_v1';
 const ONLINE_TTL_MS = 45_000;
+const ADMIN_OFFLINE_TTL_MS = 35_000;
 
 function nowMs() {
   return Date.now();
@@ -225,7 +226,8 @@ class LocalRealtimeStore {
   async claimAdminSession({ username, deviceId, deviceLabel, os, browser, force = false }) {
     const db = this._readDB();
     const existing = db.adminSession;
-    if (existing && existing.active && existing.deviceId !== deviceId && !force) {
+    const isStale = existing && nowMs() - Number(existing.lastHeartbeat || existing.lockedAt || 0) > ADMIN_OFFLINE_TTL_MS;
+    if (existing && existing.active && !isStale && existing.deviceId !== deviceId && !force) {
       return {
         ok: false,
         reason: 'LOCKED_OTHER_DEVICE',
@@ -240,7 +242,7 @@ class LocalRealtimeStore {
       deviceLabel,
       os,
       browser,
-      lockedAt: existing && existing.deviceId === deviceId ? existing.lockedAt : ts,
+      lockedAt: existing && existing.deviceId === deviceId && !isStale ? existing.lockedAt : ts,
       lastHeartbeat: ts
     };
     db.adminSession = session;
@@ -712,12 +714,15 @@ class FirebaseRealtimeStore {
   }
 
   async claimAdminSession({ username, deviceId, deviceLabel, os, browser, force = false }) {
-    const { ref, runTransaction } = this.fbDbMod;
+    const { ref, runTransaction, onDisconnect } = this.fbDbMod;
     const sessionRef = ref(this.db, 'adminSession');
     let blockedBy = null;
 
     const result = await runTransaction(sessionRef, (current) => {
-      if (current && current.active && current.deviceId !== deviceId && !force) {
+      const isStale =
+        current &&
+        nowMs() - Number(current.lastHeartbeat || current.lockedAt || 0) > ADMIN_OFFLINE_TTL_MS;
+      if (current && current.active && !isStale && current.deviceId !== deviceId && !force) {
         blockedBy = current;
         return; // abort transaction
       }
@@ -729,7 +734,7 @@ class FirebaseRealtimeStore {
         deviceLabel,
         os,
         browser,
-        lockedAt: current && current.deviceId === deviceId ? current.lockedAt : ts,
+        lockedAt: current && current.deviceId === deviceId && !isStale ? current.lockedAt : ts,
         lastHeartbeat: ts
       };
     });
@@ -741,26 +746,50 @@ class FirebaseRealtimeStore {
         lockedBy: blockedBy || result.snapshot.val()
       };
     }
+
+    // ถ้าแอดมินออฟไลน์ / ปิดแท็บ / เน็ตหลุด ให้ Firebase ลบ adminSession อัตโนมัติทันที
+    try {
+      await onDisconnect(sessionRef).remove();
+    } catch {
+      // Ignore
+    }
+
     return { ok: true, session: result.snapshot.val() };
   }
 
   async heartbeatAdminSession(deviceId) {
-    const { ref, get, update } = this.fbDbMod;
-    const snap = await get(ref(this.db, 'adminSession'));
+    const { ref, get, update, onDisconnect } = this.fbDbMod;
+    const sessionRef = ref(this.db, 'adminSession');
+    const snap = await get(sessionRef);
     const cur = snap.val();
     if (cur && cur.active && cur.deviceId === deviceId) {
-      await update(ref(this.db, 'adminSession'), { lastHeartbeat: nowMs() });
+      await update(sessionRef, { lastHeartbeat: nowMs() });
+      try {
+        await onDisconnect(sessionRef).remove();
+      } catch {
+        // Ignore
+      }
       return true;
     }
     return false;
   }
 
   async releaseAdminSession(deviceId) {
-    const { ref, get, remove } = this.fbDbMod;
-    const snap = await get(ref(this.db, 'adminSession'));
-    const cur = snap.val();
-    if (!cur || cur.deviceId === deviceId) {
-      await remove(ref(this.db, 'adminSession'));
+    const { ref, get, remove, onDisconnect } = this.fbDbMod;
+    const sessionRef = ref(this.db, 'adminSession');
+    try {
+      await onDisconnect(sessionRef).cancel();
+    } catch {
+      // Ignore
+    }
+    try {
+      const snap = await get(sessionRef);
+      const cur = snap.val();
+      if (!cur || cur.deviceId === deviceId) {
+        await remove(sessionRef);
+      }
+    } catch {
+      // Ignore if already signed out
     }
     await this.signOutFirebaseAdminIfEnabled();
   }
@@ -1067,6 +1096,11 @@ export async function verifyAdminCredentials(username, password) {
 export function getDisplayName(user) {
   if (!user) return '-';
   return (user.playerName || user.nickname || user.username || '-').trim();
+}
+
+export function isAdminSessionActive(session) {
+  if (!session || !session.active) return false;
+  return nowMs() - Number(session.lastHeartbeat || session.lockedAt || 0) <= ADMIN_OFFLINE_TTL_MS;
 }
 
 export function isUserOnline(user) {
