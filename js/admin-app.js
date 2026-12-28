@@ -56,13 +56,13 @@ const els = {
   userFilterTabs: Array.from(document.querySelectorAll('[data-user-filter]')),
   playerGrid: document.getElementById('playerGrid'),
 
-  // Drawer / Bottom Sheet
+  // Drawer / Bottom Sheet (with fallback IDs for stale browser HTML cache)
   drawerBackdrop: document.getElementById('drawerBackdrop'),
   playerDrawer: document.getElementById('playerDrawer'),
   closeDrawerBtn: document.getElementById('closeDrawerBtn'),
   drawerOnlineDot: document.getElementById('drawerOnlineDot'),
-  drawerDisplayName: document.getElementById('drawerDisplayName'),
-  drawerUserCode: document.getElementById('drawerUserCode'),
+  drawerDisplayName: document.getElementById('drawerDisplayName') || document.getElementById('drawerUsername'),
+  drawerUserCode: document.getElementById('drawerUserCode') || document.getElementById('drawerDeviceTag'),
   drawerSubtitle: document.getElementById('drawerSubtitle'),
   drawerCredits: document.getElementById('drawerCredits'),
   drawerTotalAdded: document.getElementById('drawerTotalAdded'),
@@ -337,23 +337,23 @@ function renderDrawerHeader() {
 
   const online = isUserOnline(user);
   const displayName = getDisplayName(user);
-  els.drawerOnlineDot.className = `status-dot ${online ? 'online' : ''}`;
-  els.drawerDisplayName.textContent = displayName;
-  els.drawerUserCode.textContent = user.username;
-  els.drawerSubtitle.textContent = `${user.deviceLabel || '-'} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`;
+  if (els.drawerOnlineDot) els.drawerOnlineDot.className = `status-dot ${online ? 'online' : ''}`;
+  if (els.drawerDisplayName) els.drawerDisplayName.textContent = displayName;
+  if (els.drawerUserCode) els.drawerUserCode.textContent = user.username;
+  if (els.drawerSubtitle) els.drawerSubtitle.textContent = `${user.deviceLabel || '-'} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`;
 
-  els.drawerCredits.textContent = formatNumber(user.credits || 0);
-  els.drawerTotalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
-  els.drawerTotalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
+  if (els.drawerCredits) els.drawerCredits.textContent = formatNumber(user.credits || 0);
+  if (els.drawerTotalAdded) els.drawerTotalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
+  if (els.drawerTotalSubtracted) els.drawerTotalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
 
-  if (document.activeElement !== els.nicknameInput) {
+  if (els.nicknameInput && document.activeElement !== els.nicknameInput) {
     els.nicknameInput.value = user.playerName || user.nickname || '';
   }
 
-  els.manageDeviceId.textContent = user.deviceId;
-  els.manageDeviceLabel.textContent = user.deviceLabel || '-';
-  els.manageCreatedAt.textContent = formatDateTime(user.createdAt);
-  els.manageLastSeen.textContent = online ? 'ออนไลน์อยู่' : formatDateTime(user.lastSeen);
+  if (els.manageDeviceId) els.manageDeviceId.textContent = user.deviceId;
+  if (els.manageDeviceLabel) els.manageDeviceLabel.textContent = user.deviceLabel || '-';
+  if (els.manageCreatedAt) els.manageCreatedAt.textContent = formatDateTime(user.createdAt);
+  if (els.manageLastSeen) els.manageLastSeen.textContent = online ? 'ออนไลน์อยู่' : formatDateTime(user.lastSeen);
 }
 
 function renderDrawerHistory() {
