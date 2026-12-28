@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#141415" />
-  <title>DekPaNan Credit — ยอดเครดิตประจำเครื่อง</title>
+  <title>DekPaNan Credit — ไฮโลและกระเป๋าเครดิต</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -16,13 +16,17 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
-            <line x1="2" y1="10" x2="22" y2="10"></line>
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="12" cy="12" r="1.2" fill="currentColor"></circle>
+            <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"></circle>
           </svg>
         </div>
         <div>
           <div class="brand-name" id="appTitle">DekPaNan Credit</div>
-          <div class="brand-context">เครดิตประจำเครื่อง</div>
+          <div class="brand-context" id="headerPlayerName">กำลังตรวจสอบเครื่อง</div>
         </div>
       </div>
 
@@ -36,85 +40,257 @@
     </div>
   </header>
 
-  <main class="page narrow stack-md">
+  <!-- FIRST-TIME NAME GATE (ตั้งชื่อก่อนเข้าเล่น) -->
+  <section id="nameGateView" class="login-shell" style="display: none;">
+    <div class="surface login-card stack-md">
+      <div>
+        <h1 class="surface-title" style="font-size: 20px;">ตั้งชื่อผู้เล่นก่อนเข้าเล่น</h1>
+        <p class="surface-meta" style="margin-top: 4px;">ชื่อนี้จะแสดงบนหน้าแอดมินและผูกติดกับเครื่องนี้</p>
+      </div>
+
+      <div class="notice-bar" style="padding: 10px 12px;">
+        <span class="text-muted" style="font-size: 12px;">รหัสเครื่องของคุณ</span>
+        <span class="mono" style="font-size: 13px; color: var(--text-primary);" id="gateUserCode">-</span>
+      </div>
+
+      <form id="nameGateForm" class="stack-md" novalidate>
+        <div class="field">
+          <label for="playerNameInput">ชื่อผู้เล่น</label>
+          <input
+            type="text"
+            id="playerNameInput"
+            class="input input-lg"
+            maxlength="30"
+            placeholder="เช่น ก้อง, พี่บอย, โต๊ะ 1"
+            autocomplete="nickname"
+            required
+          />
+          <div id="nameGateError" class="field-error" style="display: none;" role="alert"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="nameGateSubmitBtn" style="min-height: 46px;">
+          บันทึกชื่อและเข้าเล่น
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- MAIN PLAYER APP -->
+  <main id="playerMainView" class="page narrow stack-md">
     <div id="modeBanner" class="notice-bar warning" style="display: none;" role="status">
       <div class="notice-bar-main">
         <strong>โหมดทดสอบ Local</strong>
-        <span>เปิด <a href="./admin.html" target="_blank" rel="noopener">หน้าแอดมิน</a> ในอีกแท็บเพื่อทดสอบ หรือตั้งค่า Firebase ใน <code>js/config.js</code></span>
+        <span>เปิด <a href="./admin.html" target="_blank" rel="noopener">หน้าแอดมิน</a> ในอีกแท็บเพื่อทดสอบ</span>
       </div>
     </div>
 
-    <!-- Primary Moment: Device Credit Ledger -->
-    <section class="ledger-card" aria-label="ยอดเครดิตและรหัสประจำเครื่อง">
-      <div class="ledger-top">
-        <div>
-          <div class="ledger-label">เครดิตคงเหลือ</div>
-          <div class="ledger-balance-row">
-            <div class="ledger-balance tabular-nums" id="creditBalance">0</div>
-            <span class="ledger-unit" id="creditUnit">เครดิต</span>
-            <span class="ledger-delta tabular-nums" id="creditDelta" aria-live="polite"></span>
-          </div>
+    <!-- Compact Always-Visible Live Credit Strip -->
+    <section class="credit-strip" aria-label="ยอดเครดิตปัจจุบัน">
+      <div class="credit-strip-left">
+        <div class="kpi-label">
+          <span id="stripPlayerName">ผู้เล่น</span>
+          <span class="text-muted"> · </span>
+          <span class="mono" id="stripUserCode">...</span>
         </div>
-
-        <span class="tag" id="deviceLockBadge">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-          <span id="deviceLockText">กำลังตรวจสอบเครื่อง</span>
-        </span>
+        <div class="credit-strip-val-row">
+          <div class="credit-strip-val tabular-nums" id="creditBalance">0</div>
+          <span class="text-muted" style="font-size: 13px;" id="creditUnit">เครดิต</span>
+          <span class="ledger-delta tabular-nums" id="creditDelta" aria-live="polite"></span>
+        </div>
       </div>
 
-      <div class="identity-strip">
-        <div style="min-width: 0; flex: 1;">
-          <div class="ledger-label">รหัสผู้เล่นของเครื่องนี้</div>
-          <div class="identity-code mono" id="userCode">กำลังสร้างรหัส</div>
-          <div class="identity-sub">
-            <span id="deviceTypeLabel">-</span>
-            <span aria-hidden="true">·</span>
-            <span class="mono" id="deviceShortId">-</span>
-          </div>
-        </div>
+      <button type="button" class="btn btn-sm" id="copyCodeBtn" aria-label="คัดลอกรหัสผู้เล่น">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span>คัดลอก</span>
+      </button>
+    </section>
 
-        <button type="button" class="btn btn-primary" id="copyCodeBtn" aria-label="คัดลอกรหัสผู้เล่น">
+    <!-- Primary Mode Switcher: Hi-Lo Game / Wallet & History -->
+    <div class="segmented" style="width: 100%;" role="tablist" aria-label="สลับหน้าเล่นเกมและประวัติ">
+      <button type="button" class="seg-btn active" style="flex: 1;" data-view-tab="game" role="tab" aria-selected="true">เล่นไฮโล</button>
+      <button type="button" class="seg-btn" style="flex: 1;" data-view-tab="wallet" role="tab" aria-selected="false">กระเป๋าและประวัติ</button>
+    </div>
+
+    <!-- TAB 1: THAI HI-LO GAME -->
+    <section id="view-game" class="hilo-table stack-md" aria-label="เกมไฮโลไทย">
+      <div class="hilo-table-head">
+        <div>
+          <h1 class="surface-title" style="font-size: 16px;">ไฮโลไทย</h1>
+          <div class="surface-meta">วางชิปแล้วกดเขย่า · ใช้เครดิตสดของเครื่องนี้</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" id="hiloSoundBtn" aria-label="เปิดหรือปิดเสียงเกม">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="9" width="13" height="13" rx="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
           </svg>
-          <span>คัดลอกรหัส</span>
+          <span id="hiloSoundLabel">เสียงเปิด</span>
         </button>
       </div>
 
-      <div class="ledger-totals">
-        <div class="ledger-total-cell">
-          <div class="kpi-label">เพิ่มรวม</div>
-          <div class="ledger-total-val tabular-nums text-positive" id="totalAdded">+0</div>
+      <!-- Ceramic Bowl + Animated Shake Lid + 3D Dice -->
+      <div class="hilo-stage">
+        <div class="hilo-bowl-rig" id="hiloBowlRig">
+          <div class="hilo-plate">
+            <div class="hilo-plate-inner">
+              <div class="hilo-dice-row" id="hiloDiceRow"></div>
+            </div>
+          </div>
+          <!-- Animated Ceramic Cover Lid -->
+          <div class="hilo-lid lid-open" id="hiloLid" aria-hidden="true">
+            <div class="hilo-lid-knob"></div>
+            <div class="hilo-lid-rim"></div>
+          </div>
         </div>
-        <div class="ledger-total-cell">
-          <div class="kpi-label">ลดรวม</div>
-          <div class="ledger-total-val tabular-nums text-negative" id="totalSubtracted">-0</div>
+
+        <div class="hilo-result-banner" id="hiloResultBanner" aria-live="polite">
+          เลือกช่องเดิมพันด้านล่างแล้วกดเขย่า
+        </div>
+      </div>
+
+      <!-- Recent Rolls Strip -->
+      <div class="hilo-recent-strip" id="hiloRecentStrip" aria-label="ผลย้อนหลัง"></div>
+
+      <!-- Betting Felt Grid -->
+      <div class="hilo-board">
+        <!-- Row 1: ต่ำ / 11 ไฮโล / สูง -->
+        <div class="hilo-row-main">
+          <button type="button" class="bet-spot spot-low" data-bet-spot="low">
+            <span class="spot-title">ต่ำ</span>
+            <span class="spot-sub">3–10 · ×2</span>
+          </button>
+          <button type="button" class="bet-spot spot-11" data-bet-spot="hilo11">
+            <span class="spot-title">11 ไฮโล</span>
+            <span class="spot-sub">รวม 11 · ×6</span>
+          </button>
+          <button type="button" class="bet-spot spot-high" data-bet-spot="high">
+            <span class="spot-title">สูง</span>
+            <span class="spot-sub">12–18 · ×2</span>
+          </button>
+        </div>
+
+        <!-- Row 2: เต็งเลข 1 - 6 -->
+        <div class="hilo-row-nums">
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_1">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_2">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_3">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_4">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_5">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+          <button type="button" class="bet-spot spot-num" data-bet-spot="num_6">
+            <span class="spot-die-icon"></span>
+            <span class="spot-sub">×2–4</span>
+          </button>
+        </div>
+
+        <!-- Row 3: คู่ / คี่ -->
+        <div class="hilo-row-parity">
+          <button type="button" class="bet-spot" data-bet-spot="even">
+            <span class="spot-title">คู่</span>
+            <span class="spot-sub">ผลรวมคู่ · ×2</span>
+          </button>
+          <button type="button" class="bet-spot" data-bet-spot="odd">
+            <span class="spot-title">คี่</span>
+            <span class="spot-sub">ผลรวมคี่ · ×2</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chip Rack -->
+      <div class="hilo-chip-bar" role="group" aria-label="เลือกขนาดชิป">
+        <button type="button" class="chip-coin active tabular-nums" data-chip="10">10</button>
+        <button type="button" class="chip-coin tabular-nums" data-chip="50">50</button>
+        <button type="button" class="chip-coin tabular-nums" data-chip="100">100</button>
+        <button type="button" class="chip-coin tabular-nums" data-chip="500">500</button>
+        <button type="button" class="chip-coin chip-all" data-chip="all">หมด</button>
+      </div>
+
+      <!-- Action Footer -->
+      <div class="hilo-controls">
+        <div class="hilo-bet-summary">
+          <span class="text-muted" style="font-size: 12px;">ยอดวางเดิมพัน</span>
+          <strong class="tabular-nums" style="font-size: 16px;" id="hiloBetTotal">0</strong>
+        </div>
+
+        <div class="hilo-btn-row">
+          <button type="button" class="btn btn-sm" id="hiloClearBtn">ล้าง</button>
+          <button type="button" class="btn btn-sm" id="hiloRebetBtn">วางซ้ำ</button>
+          <button type="button" class="btn btn-positive hilo-roll-btn" id="hiloRollBtn">
+            เขย่าไฮโล
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- Per-Device History -->
-    <section class="surface" aria-label="ประวัติการเพิ่มและลดเครดิตของเครื่องนี้">
-      <div class="surface-header">
-        <div>
-          <h2 class="surface-title">ประวัติเครดิตของเครื่องนี้</h2>
-          <p class="surface-meta" id="historySubtitle">แสดงรายการเฉพาะอุปกรณ์ที่ล็อคอยู่</p>
+    <!-- TAB 2: WALLET & PER-DEVICE HISTORY -->
+    <section id="view-wallet" class="stack-md" style="display: none;" aria-label="กระเป๋าและประวัติเครดิต">
+      <div class="ledger-card">
+        <div class="ledger-top">
+          <div>
+            <div class="ledger-label">ข้อมูลประจำเครื่อง</div>
+            <div class="identity-code" id="walletPlayerName">-</div>
+            <div class="identity-sub">
+              <span class="mono" id="userCode">-</span>
+              <span aria-hidden="true">·</span>
+              <span id="deviceTypeLabel">-</span>
+            </div>
+          </div>
+
+          <span class="tag" id="deviceLockBadge">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span id="deviceLockText">ล็อคเครื่องนี้แล้ว</span>
+          </span>
         </div>
 
-        <div class="segmented" role="tablist" aria-label="กรองประวัติรายการ">
-          <button type="button" class="seg-btn active" data-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
-          <button type="button" class="seg-btn" data-filter="add" role="tab" aria-selected="false">เพิ่ม</button>
-          <button type="button" class="seg-btn" data-filter="subtract" role="tab" aria-selected="false">ลด</button>
+        <div class="ledger-totals">
+          <div class="ledger-total-cell">
+            <div class="kpi-label">เพิ่มรวม</div>
+            <div class="ledger-total-val tabular-nums text-positive" id="totalAdded">+0</div>
+          </div>
+          <div class="ledger-total-cell">
+            <div class="kpi-label">ลดรวม</div>
+            <div class="ledger-total-val tabular-nums text-negative" id="totalSubtracted">-0</div>
+          </div>
         </div>
       </div>
 
-      <div id="historyList" class="history-list">
-        <div class="skeleton"></div>
-        <div class="skeleton"></div>
+      <div class="surface">
+        <div class="surface-header">
+          <div>
+            <h2 class="surface-title">ประวัติเครดิตของเครื่องนี้</h2>
+            <p class="surface-meta" id="historySubtitle">แสดงรายการเฉพาะอุปกรณ์ที่ล็อคอยู่</p>
+          </div>
+
+          <div class="segmented" role="tablist" aria-label="กรองประวัติรายการ">
+            <button type="button" class="seg-btn active" data-filter="all" role="tab" aria-selected="true">ทั้งหมด</button>
+            <button type="button" class="seg-btn" data-filter="add" role="tab" aria-selected="false">เพิ่ม</button>
+            <button type="button" class="seg-btn" data-filter="subtract" role="tab" aria-selected="false">ลด</button>
+          </div>
+        </div>
+
+        <div id="historyList" class="history-list">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
       </div>
     </section>
   </main>

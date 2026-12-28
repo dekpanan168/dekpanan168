@@ -1461,3 +1461,588 @@ code {
     animation-duration: 0.01ms !important;
   }
 }
+
+
+/* ==========================================================================
+   SIMPLE TOP PLAYER BOARD (Admin — Ultra-Scannable Name + Credits Only)
+   ========================================================================== */
+
+.player-board-simple {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 8px;
+}
+
+.player-row-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              transform var(--dur-fast) var(--ease);
+}
+
+.player-row-card:hover {
+  background-color: var(--bg-raised);
+  border-color: var(--border-strong);
+}
+
+.player-row-card:active {
+  transform: scale(0.99);
+}
+
+.player-row-card.active {
+  background-color: var(--bg-raised);
+  border-color: var(--text-primary);
+  box-shadow: var(--inset-top);
+}
+
+.player-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.player-row-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.player-row-credits {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   PLAYER COMPACT LIVE CREDIT STRIP
+   ========================================================================== */
+
+.credit-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #1d1d20 0%, #171719 100%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--inset-top);
+}
+
+.credit-strip-left {
+  min-width: 0;
+  flex: 1;
+}
+
+.credit-strip-val-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.credit-strip-val {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-primary);
+  transition: color var(--dur-menu) var(--ease), transform var(--dur-menu) var(--ease);
+}
+
+.credit-strip-val.flash-add {
+  color: var(--positive);
+  transform: scale(1.03);
+}
+
+.credit-strip-val.flash-subtract {
+  color: var(--negative);
+  transform: scale(0.98);
+}
+
+/* ==========================================================================
+   THAI HI-LO GAME TABLE — Rich Crafted Felt, Ceramic Bowl, Shake & 3D Dice
+   ========================================================================== */
+
+.hilo-table {
+  background: linear-gradient(180deg, #15211b 0%, #111815 100%);
+  border: 1px solid rgba(208, 173, 98, 0.24);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.hilo-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#hiloSoundBtn.muted {
+  opacity: 0.55;
+}
+
+/* Bowl & Lid Stage */
+.hilo-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 8px 12px;
+  border-radius: var(--radius-md);
+  background: radial-gradient(circle at 50% 42%, #1d3227 0%, #101915 72%);
+  border: 1px solid rgba(208, 173, 98, 0.16);
+  position: relative;
+  overflow: hidden;
+}
+
+.hilo-bowl-rig {
+  position: relative;
+  width: 224px;
+  height: 124px;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+
+/* Vigorous Shake Animation */
+.hilo-bowl-rig.shaking {
+  animation: hiloShake 1050ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes hiloShake {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  10%  { transform: translate(-12px, -8px) rotate(-6deg); }
+  20%  { transform: translate(13px, -5px) rotate(6.5deg); }
+  30%  { transform: translate(-14px, 4px) rotate(-7deg); }
+  40%  { transform: translate(14px, -9px) rotate(7deg); }
+  50%  { transform: translate(-11px, 3px) rotate(-5.5deg); }
+  60%  { transform: translate(12px, -7px) rotate(6deg); }
+  70%  { transform: translate(-10px, 5px) rotate(-4.5deg); }
+  80%  { transform: translate(8px, -4px) rotate(4deg); }
+  90%  { transform: translate(-4px, 2px) rotate(-2deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+/* Ceramic Plate */
+.hilo-plate {
+  width: 214px;
+  height: 112px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ece8de 0%, #c8c1b2 100%);
+  border: 3px solid #d5c8ae;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.65);
+  display: grid;
+  place-items: center;
+}
+
+.hilo-plate-inner {
+  width: 178px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #dcd5c6 0%, #b7ae9c 100%);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.25);
+  display: grid;
+  place-items: center;
+}
+
+.hilo-dice-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.hilo-die-slot.die-pop {
+  animation: diePop 340ms var(--ease) calc(var(--i) * 55ms) both;
+}
+
+@keyframes diePop {
+  0%   { opacity: 0.2; transform: translateY(-14px) scale(0.75) rotate(-18deg); }
+  65%  { opacity: 1; transform: translateY(2px) scale(1.06) rotate(4deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+/* 3D-Styled Ceramic Dice */
+.die-face {
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #fffdf8 0%, #e7e1d3 100%);
+  border: 1px solid #cfc6b4;
+  box-shadow:
+    0 4px 0 #b8ae9b,
+    0 7px 12px rgba(0, 0, 0, 0.35),
+    inset 0 1px 2px #ffffff;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+  gap: 2px;
+}
+
+.die-face.mini {
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border-radius: 7px;
+  box-shadow: 0 2px 0 #b8ae9b, inset 0 1px 1px #ffffff;
+  gap: 1px;
+}
+
+.die-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: transparent;
+}
+
+.die-face.mini .die-pip {
+  width: 5px;
+  height: 5px;
+}
+
+.die-pip.on {
+  background-color: #1f2226;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.5);
+}
+
+.die-pip.on.red {
+  background-color: #d9383e;
+}
+
+.die-pip.on.pip-one {
+  width: 12px;
+  height: 12px;
+}
+
+.die-face.mini .die-pip.on.pip-one {
+  width: 8px;
+  height: 8px;
+}
+
+/* Animated Ceramic Domed Lid (ฝาครอบไฮโล) */
+.hilo-lid {
+  position: absolute;
+  width: 204px;
+  height: 108px;
+  border-radius: 104px 104px 28px 28px;
+  background: linear-gradient(180deg, #34343a 0%, #1d1d21 65%, #141417 100%);
+  border: 2px solid rgba(208, 173, 98, 0.6);
+  box-shadow:
+    0 12px 24px rgba(0, 0, 0, 0.6),
+    inset 0 4px 12px rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+  transition: transform 320ms var(--ease), opacity 260ms var(--ease);
+}
+
+.hilo-lid-knob {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36px;
+  height: 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e5c47a 0%, #a8843b 100%);
+  border: 1px solid rgba(255, 240, 200, 0.5);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+
+.hilo-lid-rim {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  height: 2px;
+  background: rgba(208, 173, 98, 0.35);
+  border-radius: 2px;
+}
+
+.hilo-lid.lid-closed {
+  opacity: 1;
+  transform: translateY(-4px) scale(1);
+}
+
+.hilo-lid.lid-open {
+  opacity: 0;
+  transform: translateY(-76px) scale(0.86);
+}
+
+.hilo-result-banner {
+  min-height: 30px;
+  padding: 4px 14px;
+  border-radius: var(--radius-xs);
+  background-color: rgba(15, 15, 16, 0.72);
+  border: 1px solid var(--border-hairline);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  text-align: center;
+}
+
+.hilo-result-banner.win {
+  background-color: var(--positive-soft);
+  border-color: var(--positive-border);
+  color: var(--positive);
+}
+
+.hilo-result-banner.lose {
+  background-color: var(--negative-soft);
+  border-color: var(--negative-border);
+  color: #f38b8e;
+}
+
+/* Recent Rolls Strip */
+.hilo-recent-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+
+.hilo-recent-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.roll-pill {
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid var(--border-hairline);
+}
+
+.roll-pill.r-high {
+  background-color: rgba(229, 72, 77, 0.14);
+  border-color: rgba(229, 72, 77, 0.3);
+  color: #f59598;
+}
+
+.roll-pill.r-low {
+  background-color: rgba(76, 195, 138, 0.14);
+  border-color: rgba(76, 195, 138, 0.3);
+  color: #7ee0b0;
+}
+
+.roll-pill.r-11 {
+  background-color: rgba(208, 173, 98, 0.18);
+  border-color: rgba(208, 173, 98, 0.4);
+  color: #ebd08f;
+}
+
+/* Hi-Lo Felt Betting Grid */
+.hilo-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hilo-row-main {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.hilo-row-nums {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hilo-row-parity {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.bet-spot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 10px 6px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(15, 22, 18, 0.72);
+  border: 1px solid rgba(208, 173, 98, 0.22);
+  color: var(--text-primary);
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              transform var(--dur-fast) var(--ease);
+}
+
+.bet-spot:hover {
+  background-color: rgba(28, 44, 35, 0.85);
+  border-color: rgba(208, 173, 98, 0.45);
+}
+
+.bet-spot:active {
+  transform: scale(0.97);
+}
+
+.bet-spot.has-bet {
+  background-color: rgba(34, 56, 44, 0.9);
+  border-color: rgba(229, 196, 122, 0.75);
+}
+
+.bet-spot.win-hit {
+  background-color: rgba(76, 195, 138, 0.22);
+  border-color: var(--positive);
+}
+
+.spot-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.spot-11 .spot-title {
+  color: #ebd08f;
+}
+
+.spot-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.spot-num {
+  min-height: 66px;
+  padding: 8px 4px;
+}
+
+.spot-chip {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #e5c47a;
+  color: #141415;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* Chip Rack */
+.hilo-chip-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.chip-coin {
+  min-height: 40px;
+  border-radius: 999px;
+  border: 2px dashed rgba(237, 237, 237, 0.25);
+  background-color: var(--bg-deep);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease),
+              transform var(--dur-fast) var(--ease);
+}
+
+.chip-coin:hover {
+  color: var(--text-primary);
+  border-color: rgba(237, 237, 237, 0.45);
+}
+
+.chip-coin.active {
+  background-color: #e5c47a;
+  border: 2px solid #fff0c8;
+  color: #141415;
+  font-weight: 600;
+  transform: translateY(-2px);
+}
+
+/* Hi-Lo Controls Footer */
+.hilo-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hilo-bet-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hilo-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.hilo-roll-btn {
+  min-height: 44px;
+  padding: 0 20px;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .hilo-row-nums {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hilo-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hilo-bet-summary {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .hilo-btn-row {
+    width: 100%;
+  }
+
+  .hilo-roll-btn {
+    flex: 1;
+  }
+}

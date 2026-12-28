@@ -10,6 +10,7 @@ import { getOrCreateDeviceIdentity, sha256Hex } from './device-lock.js';
 import {
   getStore,
   verifyAdminCredentials,
+  getDisplayName,
   isUserOnline,
   formatNumber,
   formatDateTime,
@@ -60,8 +61,8 @@ const els = {
   playerDrawer: document.getElementById('playerDrawer'),
   closeDrawerBtn: document.getElementById('closeDrawerBtn'),
   drawerOnlineDot: document.getElementById('drawerOnlineDot'),
-  drawerUsername: document.getElementById('drawerUsername'),
-  drawerDeviceTag: document.getElementById('drawerDeviceTag'),
+  drawerDisplayName: document.getElementById('drawerDisplayName'),
+  drawerUserCode: document.getElementById('drawerUserCode'),
   drawerSubtitle: document.getElementById('drawerSubtitle'),
   drawerCredits: document.getElementById('drawerCredits'),
   drawerTotalAdded: document.getElementById('drawerTotalAdded'),
@@ -280,10 +281,8 @@ function renderPlayerGrid() {
   const q = userSearchQuery.trim().toLowerCase();
   const filtered = allUsers.filter((u) => {
     if (userFilter === 'online' && !isUserOnline(u)) return false;
-    if (userFilter === 'mobile' && u.deviceType !== 'mobile') return false;
-    if (userFilter === 'pc' && u.deviceType !== 'pc') return false;
     if (!q) return true;
-    const haystack = [u.username, u.nickname, u.deviceId, u.deviceLabel, u.os, u.browser]
+    const haystack = [u.playerName, u.nickname, u.username, u.deviceId]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
@@ -295,7 +294,7 @@ function renderPlayerGrid() {
       <div class="empty-state" style="grid-column: 1 / -1;">
         <div class="empty-title">${allUsers.length === 0 ? 'ยังไม่มีผู้เล่นเข้ามาในระบบ' : 'ไม่พบผู้เล่นที่ค้นหา'}</div>
         <div class="empty-desc">
-          ${allUsers.length === 0 ? 'เมื่อมีผู้เปิดหน้าผู้เล่น ระบบจะสุ่มรหัส ล็อคเครื่อง และแสดงช่องผู้เล่นที่นี่ทันที' : 'ลองเปลี่ยนคำค้นหาหรือตัวกรองอุปกรณ์'}
+          ${allUsers.length === 0 ? 'เมื่อมีผู้เข้าหน้าเว็บผู้เล่น รายชื่อจะแสดงที่นี่ทันที' : 'ลองเปลี่ยนคำค้นหาหรือตัวกรอง'}
         </div>
       </div>
     `;
@@ -306,44 +305,26 @@ function renderPlayerGrid() {
     .map((u) => {
       const online = isUserOnline(u);
       const isSelected = u.deviceId === selectedDeviceId;
-      const typeLabel = u.deviceType === 'mobile' ? 'Mobile' : 'PC';
-      const nickHtml = u.nickname
-        ? `<div class="tile-nickname">${escapeHtml(u.nickname)}</div>`
-        : '';
+      const displayName = getDisplayName(u);
 
       return `
-        <button type="button" class="player-tile ${isSelected ? 'active' : ''}" data-device-id="${escapeHtml(u.deviceId)}">
-          <div class="tile-head">
-            <div class="tile-identity">
-              <div class="tile-code-row">
-                <span class="status-dot ${online ? 'online' : ''}" aria-hidden="true"></span>
-                <span class="tile-code mono">${escapeHtml(u.username)}</span>
-              </div>
-              ${nickHtml}
-            </div>
-            <span class="tag">${typeLabel}</span>
+        <button type="button" class="player-row-card ${isSelected ? 'active' : ''}" data-device-id="${escapeHtml(u.deviceId)}">
+          <div class="player-row-left">
+            <span class="status-dot ${online ? 'online' : ''}" aria-hidden="true"></span>
+            <span class="player-row-name">${escapeHtml(displayName)}</span>
           </div>
-
-          <div class="tile-balance-block">
-            <span class="tile-balance tabular-nums">${formatNumber(u.credits || 0)}</span>
-            <span class="text-muted" style="font-size: 12px;">${escapeHtml(APP_CONFIG.currencyUnit)}</span>
-          </div>
-
-          <div class="tile-foot">
-            <span class="tile-device">${escapeHtml(u.os || '-')} · ${Number(u.txCount || 0).toLocaleString('th-TH')} รายการ</span>
-            <span class="tile-action-hint">
-              <span>จัดการ</span>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </span>
+          <div class="player-row-right">
+            <span class="player-row-credits tabular-nums">${formatNumber(u.credits || 0)}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-muted" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
           </div>
         </button>
       `;
     })
     .join('');
 
-  for (const tile of els.playerGrid.querySelectorAll('.player-tile')) {
+  for (const tile of els.playerGrid.querySelectorAll('.player-row-card')) {
     tile.addEventListener('click', () => {
       openPlayerDrawer(tile.dataset.deviceId, 'add');
     });
@@ -355,19 +336,18 @@ function renderDrawerHeader() {
   if (!user) return;
 
   const online = isUserOnline(user);
+  const displayName = getDisplayName(user);
   els.drawerOnlineDot.className = `status-dot ${online ? 'online' : ''}`;
-  els.drawerUsername.textContent = user.username;
-  els.drawerDeviceTag.textContent = user.deviceType === 'mobile' ? 'Mobile' : 'PC';
-  els.drawerSubtitle.textContent = user.nickname
-    ? `${user.nickname} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`
-    : `${user.deviceLabel || '-'} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`;
+  els.drawerDisplayName.textContent = displayName;
+  els.drawerUserCode.textContent = user.username;
+  els.drawerSubtitle.textContent = `${user.deviceLabel || '-'} · ${online ? 'ออนไลน์' : `ล่าสุด ${formatDateTime(user.lastSeen)}`}`;
 
   els.drawerCredits.textContent = formatNumber(user.credits || 0);
   els.drawerTotalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
   els.drawerTotalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
 
   if (document.activeElement !== els.nicknameInput) {
-    els.nicknameInput.value = user.nickname || '';
+    els.nicknameInput.value = user.playerName || user.nickname || '';
   }
 
   els.manageDeviceId.textContent = user.deviceId;
@@ -757,8 +737,13 @@ function setupEvents() {
   els.saveNicknameBtn.addEventListener('click', async () => {
     if (!selectedDeviceId) return;
     try {
-      await store.updateUserNickname(selectedDeviceId, els.nicknameInput.value);
-      showToast('บันทึกชื่อช่วยจำแล้ว', 'success');
+      const val = els.nicknameInput.value.trim();
+      if (val) {
+        await store.setPlayerName(selectedDeviceId, val);
+      } else {
+        await store.updateUserNickname(selectedDeviceId, '');
+      }
+      showToast('บันทึกชื่อผู้เล่นแล้ว', 'success');
     } catch (err) {
       showToast(err.message || 'บันทึกไม่สำเร็จ', 'danger');
     }

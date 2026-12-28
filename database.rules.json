@@ -4,7 +4,7 @@
       ".read": true,
       "$deviceId": {
         ".read": true,
-        ".write": "auth != null || (!data.exists() && newData.exists() && newData.child('deviceId').val() === $deviceId && newData.child('credits').val() === 0 && newData.child('totalAdded').val() === 0 && newData.child('totalSubtracted').val() === 0 && newData.child('txCount').val() === 0) || (data.exists() && newData.exists() && newData.child('credits').val() === data.child('credits').val() && newData.child('totalAdded').val() === data.child('totalAdded').val() && newData.child('totalSubtracted').val() === data.child('totalSubtracted').val() && newData.child('txCount').val() === data.child('txCount').val() && newData.child('username').val() === data.child('username').val())"
+        ".write": "auth != null || (!data.exists() && newData.exists() && newData.child('deviceId').val() === $deviceId && newData.child('credits').val() === 0) || (data.exists() && newData.exists() && newData.child('username').val() === data.child('username').val() && newData.child('credits').isNumber() && newData.child('credits').val() >= 0)"
       }
     },
     "fingerprints": {
@@ -17,7 +17,10 @@
       ".read": true,
       "$deviceId": {
         ".read": true,
-        ".write": "auth != null"
+        ".write": "auth != null",
+        "$txId": {
+          ".write": "auth != null || (!data.exists() && newData.exists() && newData.child('deviceId').val() === $deviceId)"
+        }
       }
     },
     "adminSession": {

@@ -286,6 +286,7 @@ class LocalRealtimeStore {
       deviceId,
       username: user.username,
       type,
+      source: 'admin',
       amount: numericAmount,
       before,
       after,
@@ -299,6 +300,64 @@ class LocalRealtimeStore {
 
     this._writeDB(db);
     return { user, tx: txRecord };
+  }
+
+  async setPlayerName(deviceId, playerName) {
+    const clean = String(playerName || '').trim().slice(0, 30);
+    if (!clean) throw new Error('กรุณากรอกชื่อผู้เล่น');
+    const db = this._readDB();
+    if (!db.users[deviceId]) throw new Error('ไม่พบเครื่องนี้');
+    db.users[deviceId].playerName = clean;
+    this._writeDB(db);
+    return db.users[deviceId];
+  }
+
+  async settleGameRound({ deviceId, totalBet, totalPayout, summaryNote }) {
+    const bet = Math.round(Number(totalBet) * 100) / 100;
+    const payout = Math.round(Number(totalPayout) * 100) / 100;
+    if (!Number.isFinite(bet) || bet <= 0) throw new Error('ยอดเดิมพันไม่ถูกต้อง');
+
+    const db = this._readDB();
+    const user = db.users[deviceId];
+    if (!user) throw new Error('ไม่พบผู้ใช้งาน');
+
+    const before = Number(user.credits || 0);
+    if (bet > before) {
+      throw new Error('เครดิตคงเหลือไม่พอสำหรับเดิมพันนี้');
+    }
+
+    const net = Math.round((payout - bet) * 100) / 100;
+    const after = Math.max(0, Math.round((before + net) * 100) / 100);
+    user.credits = after;
+    if (net > 0) {
+      user.totalAdded = Math.round((Number(user.totalAdded || 0) + net) * 100) / 100;
+    } else if (net < 0) {
+      user.totalSubtracted = Math.round((Number(user.totalSubtracted || 0) + Math.abs(net)) * 100) / 100;
+    }
+    user.txCount = Number(user.txCount || 0) + 1;
+    user.lastSeen = nowMs();
+
+    const txId = makeTxId();
+    const txRecord = {
+      id: txId,
+      deviceId,
+      username: user.username,
+      type: net >= 0 ? 'add' : 'subtract',
+      source: 'game',
+      amount: Math.abs(net),
+      bet,
+      payout,
+      before,
+      after,
+      note: summaryNote || 'เล่นเกมไฮโล',
+      timestamp: nowMs()
+    };
+
+    if (!db.transactions[deviceId]) db.transactions[deviceId] = {};
+    db.transactions[deviceId][txId] = txRecord;
+
+    this._writeDB(db);
+    return { user, tx: txRecord, net };
   }
 
   async updateUserNickname(deviceId, nickname) {
@@ -618,6 +677,7 @@ class FirebaseRealtimeStore {
       deviceId,
       username: txMeta.username,
       type,
+      source: 'admin',
       amount: numericAmount,
       before: txMeta.before,
       after: txMeta.after,
@@ -628,6 +688,78 @@ class FirebaseRealtimeStore {
 
     await set(ref(this.db, `transactions/${deviceId}/${txId}`), txRecord);
     return { user: res.snapshot.val(), tx: txRecord };
+  }
+
+  async setPlayerName(deviceId, playerName) {
+    const clean = String(playerName || '').trim().slice(0, 30);
+    if (!clean) throw new Error('กรุณากรอกชื่อผู้เล่น');
+    const { ref, update } = this.fbDbMod;
+    await update(ref(this.db, `users/${deviceId}`), {
+      playerName: clean,
+      lastSeen: nowMs()
+    });
+  }
+
+  async settleGameRound({ deviceId, totalBet, totalPayout, summaryNote }) {
+    const { ref, runTransaction, set } = this.fbDbMod;
+    const bet = Math.round(Number(totalBet) * 100) / 100;
+    const payout = Math.round(Number(totalPayout) * 100) / 100;
+    if (!Number.isFinite(bet) || bet <= 0) throw new Error('ยอดเดิมพันไม่ถูกต้อง');
+
+    const userRef = ref(this.db, `users/${deviceId}`);
+    let txMeta = null;
+    let errorMsg = null;
+
+    const res = await runTransaction(userRef, (user) => {
+      if (!user) {
+        errorMsg = 'ไม่พบผู้ใช้งาน';
+        return;
+      }
+      const before = Number(user.credits || 0);
+      if (bet > before) {
+        errorMsg = 'เครดิตคงเหลือไม่พอสำหรับเดิมพันนี้';
+        return;
+      }
+      const net = Math.round((payout - bet) * 100) / 100;
+      const after = Math.max(0, Math.round((before + net) * 100) / 100);
+      user.credits = after;
+      if (net > 0) {
+        user.totalAdded = Math.round((Number(user.totalAdded || 0) + net) * 100) / 100;
+      } else if (net < 0) {
+        user.totalSubtracted = Math.round((Number(user.totalSubtracted || 0) + Math.abs(net)) * 100) / 100;
+      }
+      user.txCount = Number(user.txCount || 0) + 1;
+      user.lastSeen = nowMs();
+      txMeta = { username: user.username, before, after, net };
+      return user;
+    });
+
+    if (!res.committed) {
+      throw new Error(errorMsg || 'ไม่สามารถบันทึกผลเกมได้');
+    }
+
+    const txId = makeTxId();
+    const txRecord = {
+      id: txId,
+      deviceId,
+      username: txMeta.username,
+      type: txMeta.net >= 0 ? 'add' : 'subtract',
+      source: 'game',
+      amount: Math.abs(txMeta.net),
+      bet,
+      payout,
+      before: txMeta.before,
+      after: txMeta.after,
+      note: summaryNote || 'เล่นเกมไฮโล',
+      timestamp: nowMs()
+    };
+
+    try {
+      await set(ref(this.db, `transactions/${deviceId}/${txId}`), txRecord);
+    } catch {
+      // Do not fail round if history write rejected by older rules
+    }
+    return { user: res.snapshot.val(), tx: txRecord, net: txMeta.net };
   }
 
   async updateUserNickname(deviceId, nickname) {
@@ -680,6 +812,11 @@ export async function verifyAdminCredentials(username, password) {
   if (cleanUser !== APP_CONFIG.admin.username) return false;
   const hash = await sha256Hex(cleanPass);
   return hash === APP_CONFIG.admin.passwordHash;
+}
+
+export function getDisplayName(user) {
+  if (!user) return '-';
+  return (user.playerName || user.nickname || user.username || '-').trim();
 }
 
 export function isUserOnline(user) {

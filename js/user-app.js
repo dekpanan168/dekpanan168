@@ -1,41 +1,64 @@
 /**
- * หน้าผู้ใช้งานทั่วไป (User Portal)
- * - สุ่มรหัสผู้เล่นอัตโนมัติและล็อคประจำเครื่อง (PC / Mobile)
- * - แสดงยอดเครดิตอัพเดทเรียลไทม์
- * - แสดงประวัติการเพิ่ม/ลดเครดิตเฉพาะเครื่องนี้
+ * หน้าผู้ใช้งานทั่วไป (User Portal + ตั้งชื่อก่อนเข้าเล่น + เกมไฮโลเรียลไทม์)
  */
 
 import { APP_CONFIG } from './config.js';
 import { getOrCreateDeviceIdentity } from './device-lock.js';
 import {
   getStore,
+  getDisplayName,
   formatNumber,
   formatDateTime,
   escapeHtml
 } from './store.js';
+import { initHiLoGame } from './hilo-game.js';
 
 const els = {
   appTitle: document.getElementById('appTitle'),
+  headerPlayerName: document.getElementById('headerPlayerName'),
   modeBanner: document.getElementById('modeBanner'),
   liveBadge: document.getElementById('liveBadge'),
+
+  // Name Gate
+  nameGateView: document.getElementById('nameGateView'),
+  gateUserCode: document.getElementById('gateUserCode'),
+  nameGateForm: document.getElementById('nameGateForm'),
+  playerNameInput: document.getElementById('playerNameInput'),
+  nameGateError: document.getElementById('nameGateError'),
+  nameGateSubmitBtn: document.getElementById('nameGateSubmitBtn'),
+
+  // Main View
+  playerMainView: document.getElementById('playerMainView'),
+  stripPlayerName: document.getElementById('stripPlayerName'),
+  stripUserCode: document.getElementById('stripUserCode'),
   creditBalance: document.getElementById('creditBalance'),
   creditUnit: document.getElementById('creditUnit'),
   creditDelta: document.getElementById('creditDelta'),
-  deviceLockText: document.getElementById('deviceLockText'),
+  copyCodeBtn: document.getElementById('copyCodeBtn'),
+
+  viewTabs: Array.from(document.querySelectorAll('[data-view-tab]')),
+  viewGame: document.getElementById('view-game'),
+  viewWallet: document.getElementById('view-wallet'),
+
+  // Wallet & History
+  walletPlayerName: document.getElementById('walletPlayerName'),
   userCode: document.getElementById('userCode'),
   deviceTypeLabel: document.getElementById('deviceTypeLabel'),
-  deviceShortId: document.getElementById('deviceShortId'),
-  copyCodeBtn: document.getElementById('copyCodeBtn'),
+  deviceLockText: document.getElementById('deviceLockText'),
   totalAdded: document.getElementById('totalAdded'),
   totalSubtracted: document.getElementById('totalSubtracted'),
   historySubtitle: document.getElementById('historySubtitle'),
   historyList: document.getElementById('historyList'),
-  toastContainer: document.getElementById('toastContainer'),
-  filterTabs: Array.from(document.querySelectorAll('.seg-btn'))
+  filterTabs: Array.from(document.querySelectorAll('[data-filter]')),
+
+  toastContainer: document.getElementById('toastContainer')
 };
 
+let store = null;
 let currentUser = null;
+let activeDeviceId = null;
 let lastKnownBalance = null;
+let isGameSettling = false;
 let allTransactions = [];
 let activeFilter = 'all';
 let deltaTimer = null;
@@ -46,10 +69,10 @@ function showToast(message, type = 'success') {
   toast.className = `toast ${type}`;
   toast.textContent = message;
   els.toastContainer.appendChild(toast);
-  setTimeout(() => toast.remove(), 3400);
+  setTimeout(() => toast.remove(), 3200);
 }
 
-function animateBalanceChange(prev, next) {
+function animateBalanceChange(prev, next, suppressAdminToast = false) {
   const diff = Math.round((next - prev) * 100) / 100;
   if (diff === 0) return;
 
@@ -66,18 +89,32 @@ function animateBalanceChange(prev, next) {
 
   flashTimer = setTimeout(() => {
     els.creditBalance.classList.remove('flash-add', 'flash-subtract');
-  }, 800);
+  }, 750);
 
   deltaTimer = setTimeout(() => {
     els.creditDelta.classList.remove('show');
-  }, 3200);
+  }, 3000);
 
-  showToast(
-    isAdd
-      ? `เพิ่มเครดิต +${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`
-      : `ลดเครดิต ${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`,
-    isAdd ? 'success' : 'danger'
-  );
+  if (!suppressAdminToast) {
+    showToast(
+      isAdd
+        ? `แอดมินเพิ่มเครดิต +${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`
+        : `แอดมินลดเครดิต ${formatNumber(diff)} ${APP_CONFIG.currencyUnit}`,
+      isAdd ? 'success' : 'danger'
+    );
+  }
+}
+
+function updateGateVisibility(user) {
+  const hasName = Boolean(user && (user.playerName || user.nickname));
+  if (!hasName) {
+    els.gateUserCode.textContent = user ? user.username : '-';
+    els.nameGateView.style.display = 'grid';
+    els.playerMainView.style.display = 'none';
+  } else {
+    els.nameGateView.style.display = 'none';
+    els.playerMainView.style.display = 'flex';
+  }
 }
 
 function renderUser(user) {
@@ -85,19 +122,25 @@ function renderUser(user) {
   const nextBalance = Number(user.credits || 0);
 
   if (lastKnownBalance !== null && nextBalance !== lastKnownBalance) {
-    animateBalanceChange(lastKnownBalance, nextBalance);
+    animateBalanceChange(lastKnownBalance, nextBalance, isGameSettling);
   }
   lastKnownBalance = nextBalance;
   currentUser = user;
 
+  const name = getDisplayName(user);
+  els.headerPlayerName.textContent = name;
+  els.stripPlayerName.textContent = name;
+  els.stripUserCode.textContent = user.username;
+  els.walletPlayerName.textContent = name;
   els.creditBalance.textContent = formatNumber(nextBalance);
   els.userCode.textContent = user.username;
   els.deviceTypeLabel.textContent = user.deviceLabel || '-';
-  els.deviceShortId.textContent = user.deviceId;
   els.deviceLockText.textContent =
     user.deviceType === 'mobile' ? 'ล็อคมือถือนี้แล้ว' : 'ล็อค PC นี้แล้ว';
   els.totalAdded.textContent = `+${formatNumber(user.totalAdded || 0)}`;
   els.totalSubtracted.textContent = `-${formatNumber(user.totalSubtracted || 0)}`;
+
+  updateGateVisibility(user);
 }
 
 function renderHistory() {
@@ -118,7 +161,7 @@ function renderHistory() {
         <div class="empty-desc">
           ${
             activeFilter === 'all'
-              ? 'ส่งรหัสด้านบนให้แอดมิน เมื่อมีการเพิ่มหรือลดเครดิต รายการจะแสดงที่นี่ทันที'
+              ? 'เมื่อแอดมินเพิ่ม/ลดเครดิต หรือเล่นไฮโล รายการจะแสดงที่นี่ทันที'
               : 'ไม่มีรายการในหมวดหมู่ที่เลือก'
           }
         </div>
@@ -154,25 +197,69 @@ function renderHistory() {
 
 async function copyUserCode() {
   if (!currentUser || !currentUser.username) return;
+  const label = getDisplayName(currentUser);
+  const copyText = currentUser.username;
   try {
-    await navigator.clipboard.writeText(currentUser.username);
-    showToast(`คัดลอกรหัส ${currentUser.username} แล้ว`, 'success');
+    await navigator.clipboard.writeText(copyText);
+    showToast(`คัดลอกรหัส ${copyText} (${label}) แล้ว`, 'success');
   } catch {
     const temp = document.createElement('textarea');
-    temp.value = currentUser.username;
+    temp.value = copyText;
     temp.style.position = 'fixed';
     temp.style.opacity = '0';
     document.body.appendChild(temp);
     temp.select();
     document.execCommand('copy');
     temp.remove();
-    showToast(`คัดลอกรหัส ${currentUser.username} แล้ว`, 'success');
+    showToast(`คัดลอกรหัส ${copyText} แล้ว`, 'success');
   }
 }
 
 function setupEvents() {
   els.copyCodeBtn.addEventListener('click', copyUserCode);
 
+  // Name gate submit
+  els.nameGateForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    els.nameGateError.style.display = 'none';
+    const name = els.playerNameInput.value.trim();
+    if (!name) {
+      els.nameGateError.textContent = 'กรุณากรอกชื่อผู้เล่นก่อนเข้าใช้งาน';
+      els.nameGateError.style.display = 'block';
+      return;
+    }
+
+    els.nameGateSubmitBtn.disabled = true;
+    try {
+      await store.setPlayerName(activeDeviceId, name);
+      if (currentUser) {
+        currentUser = { ...currentUser, playerName: name };
+        renderUser(currentUser);
+      }
+      showToast(`ยินดีต้อนรับ ${name}`, 'success');
+    } catch (err) {
+      els.nameGateError.textContent = err.message || 'ไม่สามารถบันทึกชื่อได้';
+      els.nameGateError.style.display = 'block';
+    } finally {
+      els.nameGateSubmitBtn.disabled = false;
+    }
+  });
+
+  // Main tab switcher (Hi-Lo vs Wallet)
+  for (const tab of els.viewTabs) {
+    tab.addEventListener('click', () => {
+      const target = tab.dataset.viewTab;
+      for (const t of els.viewTabs) {
+        const active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      }
+      els.viewGame.style.display = target === 'game' ? 'flex' : 'none';
+      els.viewWallet.style.display = target === 'wallet' ? 'flex' : 'none';
+    });
+  }
+
+  // History filter tabs
   for (const tab of els.filterTabs) {
     tab.addEventListener('click', () => {
       activeFilter = tab.dataset.filter || 'all';
@@ -191,8 +278,11 @@ async function bootstrap() {
   els.creditUnit.textContent = APP_CONFIG.currencyUnit;
   setupEvents();
 
+  // Hide main view briefly until identity loads
+  els.playerMainView.style.display = 'none';
+
   try {
-    const store = await getStore();
+    store = await getStore();
 
     if (store.mode === 'local') {
       els.modeBanner.style.display = 'flex';
@@ -203,16 +293,38 @@ async function bootstrap() {
 
     const identity = await getOrCreateDeviceIdentity();
     const user = await store.registerOrRestoreUser(identity);
-    const activeDeviceId = user.deviceId;
+    activeDeviceId = user.deviceId;
     renderUser(user);
+
+    // Initialize Hi-Lo Game bound to live device credits
+    initHiLoGame({
+      getBalance: () => Number(currentUser ? currentUser.credits : 0),
+      onSettleRound: async ({ totalBet, totalPayout, summaryNote }) => {
+        isGameSettling = true;
+        try {
+          await store.settleGameRound({
+            deviceId: activeDeviceId,
+            totalBet,
+            totalPayout,
+            summaryNote
+          });
+        } finally {
+          setTimeout(() => {
+            isGameSettling = false;
+          }, 300);
+        }
+      },
+      showToast
+    });
 
     store.subscribeUser(activeDeviceId, async (updatedUser) => {
       if (!updatedUser) {
         const freshIdentity = await getOrCreateDeviceIdentity();
         const recreated = await store.registerOrRestoreUser(freshIdentity);
+        activeDeviceId = recreated.deviceId;
         lastKnownBalance = Number(recreated.credits || 0);
         renderUser(recreated);
-        showToast('แอดมินรีเซ็ตเครื่องนี้แล้ว ระบบสร้างรหัสใหม่ให้เรียบร้อย', 'warning');
+        showToast('แอดมินรีเซ็ตเครื่องนี้แล้ว กรุณาตั้งชื่อใหม่อีกครั้ง', 'warning');
         return;
       }
       renderUser(updatedUser);
@@ -239,8 +351,9 @@ async function bootstrap() {
     });
   } catch (err) {
     console.error(err);
-    els.userCode.textContent = 'เชื่อมต่อไม่สำเร็จ';
-    els.historyList.innerHTML = `
+    els.playerMainView.style.display = 'flex';
+    els.headerPlayerName.textContent = 'เชื่อมต่อไม่สำเร็จ';
+    els.viewGame.innerHTML = `
       <div class="alert-box">
         ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ${escapeHtml(err.message || err)}
       </div>
