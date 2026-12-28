@@ -54,6 +54,8 @@ class LocalRealtimeStore {
           transactions: parsed.transactions || {},
           hiloRounds: parsed.hiloRounds || {},
           hiloBets: parsed.hiloBets || {},
+          rouletteRounds: parsed.rouletteRounds || {},
+          rouletteBets: parsed.rouletteBets || {},
           hiloConfig: parsed.hiloConfig || { mode: 'balanced', lockStrength: 70 },
           adminSession: parsed.adminSession || null
         };
@@ -67,6 +69,8 @@ class LocalRealtimeStore {
       transactions: {},
       hiloRounds: {},
       hiloBets: {},
+      rouletteRounds: {},
+      rouletteBets: {},
       hiloConfig: { mode: 'balanced', lockStrength: 70 },
       adminSession: null
     };
@@ -460,6 +464,54 @@ class LocalRealtimeStore {
     };
     this._writeDB(db);
     return db.hiloConfig;
+  }
+
+  async commitRouletteRound(roundId, roundData) {
+    const key = String(roundId);
+    const db = this._readDB();
+    if (!db.rouletteRounds[key]) {
+      db.rouletteRounds[key] = roundData;
+      const keys = Object.keys(db.rouletteRounds).sort((a, b) => Number(a) - Number(b));
+      while (keys.length > 60) {
+        delete db.rouletteRounds[keys.shift()];
+      }
+      this._writeDB(db);
+    }
+    return db.rouletteRounds[key];
+  }
+
+  subscribeRouletteRounds(limit, callback) {
+    const fn = (db) => {
+      const list = Object.values(db.rouletteRounds || {})
+        .sort((a, b) => Number(b.roundId || 0) - Number(a.roundId || 0))
+        .slice(0, limit);
+      callback(list);
+    };
+    this.listeners.add(fn);
+    fn(this._readDB());
+    return () => this.listeners.delete(fn);
+  }
+
+  async setRouletteRoundBet(roundId, deviceId, bets) {
+    const db = this._readDB();
+    const rKey = String(roundId);
+    if (!db.rouletteBets[rKey]) db.rouletteBets[rKey] = {};
+    const hasBets = bets && Object.values(bets).some((v) => Number(v) > 0);
+    if (hasBets) {
+      db.rouletteBets[rKey][deviceId] = bets;
+    } else {
+      delete db.rouletteBets[rKey][deviceId];
+    }
+    const keys = Object.keys(db.rouletteBets).sort((a, b) => Number(a) - Number(b));
+    while (keys.length > 10) {
+      delete db.rouletteBets[keys.shift()];
+    }
+    this._writeDB(db);
+  }
+
+  async getRouletteRoundBets(roundId) {
+    const db = this._readDB();
+    return db.rouletteBets[String(roundId)] || {};
   }
 }
 
@@ -935,6 +987,51 @@ class FirebaseRealtimeStore {
     };
     await set(ref(this.db, 'hiloConfig'), clean);
     return clean;
+  }
+
+  async commitRouletteRound(roundId, roundData) {
+    const { ref, runTransaction } = this.fbDbMod;
+    const roundRef = ref(this.db, `rouletteRounds/${roundId}`);
+    const res = await runTransaction(roundRef, (current) => {
+      if (current) return;
+      return roundData;
+    });
+    return res.snapshot.val() || roundData;
+  }
+
+  subscribeRouletteRounds(limit, callback) {
+    const { ref, query, orderByKey, limitToLast, onValue } = this.fbDbMod;
+    const q = query(ref(this.db, 'rouletteRounds'), orderByKey(), limitToLast(limit));
+    return onValue(q, (snap) => {
+      const val = snap.val() || {};
+      const list = Object.values(val).sort((a, b) => Number(b.roundId || 0) - Number(a.roundId || 0));
+      callback(list);
+    });
+  }
+
+  async setRouletteRoundBet(roundId, deviceId, bets) {
+    const { ref, set, remove } = this.fbDbMod;
+    const betRef = ref(this.db, `rouletteBets/${roundId}/${deviceId}`);
+    const hasBets = bets && Object.values(bets).some((v) => Number(v) > 0);
+    try {
+      if (hasBets) {
+        await set(betRef, bets);
+      } else {
+        await remove(betRef);
+      }
+    } catch {
+      // Ignore if rules not yet updated
+    }
+  }
+
+  async getRouletteRoundBets(roundId) {
+    const { ref, get } = this.fbDbMod;
+    try {
+      const snap = await get(ref(this.db, `rouletteBets/${roundId}`));
+      return snap.exists() ? snap.val() : {};
+    } catch {
+      return {};
+    }
   }
 }
 

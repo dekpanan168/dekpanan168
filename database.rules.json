@@ -37,6 +37,20 @@
         }
       }
     },
+    "rouletteRounds": {
+      ".read": true,
+      "$roundId": {
+        ".write": "auth != null || (!data.exists() && newData.exists() && newData.hasChildren(['roundId', 'number', 'color']))"
+      }
+    },
+    "rouletteBets": {
+      ".read": true,
+      "$roundId": {
+        "$deviceId": {
+          ".write": true
+        }
+      }
+    },
     "hiloConfig": {
       ".read": true,
       ".write": "auth != null"

@@ -1,5 +1,5 @@
 /**
- * หน้าผู้ใช้งานทั่วไป (User Portal + ตั้งชื่อก่อนเข้าเล่น + เกมไฮโลเรียลไทม์)
+ * หน้าผู้ใช้งานทั่วไป (Lobby เลือกเกม + ตั้งชื่อก่อนเข้าเล่น + ไฮโลสด + รูเล็ตสด + กระเป๋าเครดิต)
  */
 
 import { APP_CONFIG } from './config.js';
@@ -12,6 +12,7 @@ import {
   escapeHtml
 } from './store.js';
 import { initHiLoGame } from './hilo-game.js';
+import { initRouletteGame } from './roulette-game.js';
 
 const els = {
   appTitle: document.getElementById('appTitle'),
@@ -27,7 +28,7 @@ const els = {
   nameGateError: document.getElementById('nameGateError'),
   nameGateSubmitBtn: document.getElementById('nameGateSubmitBtn'),
 
-  // Main View
+  // Main View & Navigation
   playerMainView: document.getElementById('playerMainView'),
   stripPlayerName: document.getElementById('stripPlayerName'),
   stripUserCode: document.getElementById('stripUserCode'),
@@ -37,8 +38,15 @@ const els = {
   copyCodeBtn: document.getElementById('copyCodeBtn'),
 
   viewTabs: Array.from(document.querySelectorAll('[data-view-tab]')),
-  viewGame: document.getElementById('view-game'),
-  viewWallet: document.getElementById('view-wallet'),
+  openViewBtns: Array.from(document.querySelectorAll('[data-open-view]')),
+  views: {
+    lobby: document.getElementById('view-lobby'),
+    hilo: document.getElementById('view-hilo'),
+    roulette: document.getElementById('view-roulette'),
+    wallet: document.getElementById('view-wallet')
+  },
+  lobbyHiloStatus: document.getElementById('lobbyHiloStatus'),
+  lobbyRouletteStatus: document.getElementById('lobbyRouletteStatus'),
 
   // Wallet & History
   walletPlayerName: document.getElementById('walletPlayerName'),
@@ -57,6 +65,7 @@ const els = {
 let store = null;
 let currentUser = null;
 let activeDeviceId = null;
+let activeView = 'lobby';
 let lastKnownBalance = null;
 let isGameSettling = false;
 let allTransactions = [];
@@ -70,6 +79,21 @@ function showToast(message, type = 'success') {
   toast.textContent = message;
   els.toastContainer.appendChild(toast);
   setTimeout(() => toast.remove(), 3200);
+}
+
+function switchView(viewName) {
+  if (!els.views[viewName]) return;
+  activeView = viewName;
+
+  for (const [key, section] of Object.entries(els.views)) {
+    section.style.display = key === viewName ? 'flex' : 'none';
+  }
+  for (const tab of els.viewTabs) {
+    const active = tab.dataset.viewTab === viewName;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 function animateBalanceChange(prev, next, suppressAdminToast = false) {
@@ -161,7 +185,7 @@ function renderHistory() {
         <div class="empty-desc">
           ${
             activeFilter === 'all'
-              ? 'เมื่อแอดมินเพิ่ม/ลดเครดิต หรือเล่นไฮโล รายการจะแสดงที่นี่ทันที'
+              ? 'เมื่อแอดมินเพิ่ม/ลดเครดิต หรือเล่นเกม รายการจะแสดงที่นี่ทันที'
               : 'ไม่มีรายการในหมวดหมู่ที่เลือก'
           }
         </div>
@@ -215,10 +239,23 @@ async function copyUserCode() {
   }
 }
 
+function updateLobbyBadge(el, { phase, remainingSec }, activeLabel) {
+  if (!el) return;
+  if (phase === 'betting') {
+    el.className = 'phase-badge phase-bet tabular-nums';
+    el.textContent = `เปิดรับ ${remainingSec}s`;
+  } else if (phase === 'shaking' || phase === 'spinning') {
+    el.className = 'phase-badge phase-shake';
+    el.textContent = activeLabel;
+  } else {
+    el.className = 'phase-badge phase-result tabular-nums';
+    el.textContent = `เปิดผล ${remainingSec}s`;
+  }
+}
+
 function setupEvents() {
   els.copyCodeBtn.addEventListener('click', copyUserCode);
 
-  // Name gate submit
   els.nameGateForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     els.nameGateError.style.display = 'none';
@@ -245,21 +282,14 @@ function setupEvents() {
     }
   });
 
-  // Main tab switcher (Hi-Lo vs Wallet)
   for (const tab of els.viewTabs) {
-    tab.addEventListener('click', () => {
-      const target = tab.dataset.viewTab;
-      for (const t of els.viewTabs) {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
-      }
-      els.viewGame.style.display = target === 'game' ? 'flex' : 'none';
-      els.viewWallet.style.display = target === 'wallet' ? 'flex' : 'none';
-    });
+    tab.addEventListener('click', () => switchView(tab.dataset.viewTab));
   }
 
-  // History filter tabs
+  for (const btn of els.openViewBtns) {
+    btn.addEventListener('click', () => switchView(btn.dataset.openView));
+  }
+
   for (const tab of els.filterTabs) {
     tab.addEventListener('click', () => {
       activeFilter = tab.dataset.filter || 'all';
@@ -278,7 +308,6 @@ async function bootstrap() {
   els.creditUnit.textContent = APP_CONFIG.currencyUnit;
   setupEvents();
 
-  // Hide main view briefly until identity loads
   els.playerMainView.style.display = 'none';
 
   try {
@@ -296,27 +325,42 @@ async function bootstrap() {
     activeDeviceId = user.deviceId;
     renderUser(user);
 
-    // Initialize Hi-Lo Game bound to live device credits & synced multiplayer loop
+    const settleHandler = async ({ totalBet, totalPayout, summaryNote }) => {
+      isGameSettling = true;
+      try {
+        await store.settleGameRound({
+          deviceId: activeDeviceId,
+          totalBet,
+          totalPayout,
+          summaryNote
+        });
+      } finally {
+        setTimeout(() => {
+          isGameSettling = false;
+        }, 300);
+      }
+    };
+
+    // Initialize Hi-Lo Live Loop
     initHiLoGame({
       store,
       deviceId: activeDeviceId,
       getBalance: () => Number(currentUser ? currentUser.credits : 0),
-      onSettleRound: async ({ totalBet, totalPayout, summaryNote }) => {
-        isGameSettling = true;
-        try {
-          await store.settleGameRound({
-            deviceId: activeDeviceId,
-            totalBet,
-            totalPayout,
-            summaryNote
-          });
-        } finally {
-          setTimeout(() => {
-            isGameSettling = false;
-          }, 300);
-        }
-      },
-      showToast
+      onSettleRound: settleHandler,
+      showToast,
+      isVisible: () => activeView === 'hilo',
+      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyHiloStatus, st, 'กำลังเขย่า')
+    });
+
+    // Initialize Roulette Live Loop
+    initRouletteGame({
+      store,
+      deviceId: activeDeviceId,
+      getBalance: () => Number(currentUser ? currentUser.credits : 0),
+      onSettleRound: settleHandler,
+      showToast,
+      isVisible: () => activeView === 'roulette',
+      onLobbyStatus: (st) => updateLobbyBadge(els.lobbyRouletteStatus, st, 'กำลังหมุน')
     });
 
     store.subscribeUser(activeDeviceId, async (updatedUser) => {
@@ -355,7 +399,7 @@ async function bootstrap() {
     console.error(err);
     els.playerMainView.style.display = 'flex';
     els.headerPlayerName.textContent = 'เชื่อมต่อไม่สำเร็จ';
-    els.viewGame.innerHTML = `
+    els.views.lobby.innerHTML = `
       <div class="alert-box">
         ไม่สามารถเชื่อมต่อฐานข้อมูลได้: ${escapeHtml(err.message || err)}
       </div>

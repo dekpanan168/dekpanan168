@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#141415" />
-  <title>DekPaNan Credit — ไฮโลและกระเป๋าเครดิต</title>
+  <title>DekPaNan Credit — เลือกเกมและกระเป๋าเครดิต</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=5" />
+  <link rel="stylesheet" href="./css/styles.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -108,28 +108,111 @@
       </button>
     </section>
 
-    <!-- Primary Mode Switcher: Hi-Lo Game / Wallet & History -->
-    <div class="segmented" style="width: 100%;" role="tablist" aria-label="สลับหน้าเล่นเกมและประวัติ">
-      <button type="button" class="seg-btn active" style="flex: 1;" data-view-tab="game" role="tab" aria-selected="true">เล่นไฮโล</button>
-      <button type="button" class="seg-btn" style="flex: 1;" data-view-tab="wallet" role="tab" aria-selected="false">กระเป๋าและประวัติ</button>
-    </div>
+    <!-- Primary Top Menu Bar: Lobby / Hi-Lo / Roulette / Wallet -->
+    <nav class="segmented" style="width: 100%;" role="tablist" aria-label="เมนูหลักเลือกเกม">
+      <button type="button" class="seg-btn active" style="flex: 1;" data-view-tab="lobby" role="tab" aria-selected="true">หน้าหลัก</button>
+      <button type="button" class="seg-btn" style="flex: 1;" data-view-tab="hilo" role="tab" aria-selected="false">ไฮโล</button>
+      <button type="button" class="seg-btn" style="flex: 1;" data-view-tab="roulette" role="tab" aria-selected="false">รูเล็ต</button>
+      <button type="button" class="seg-btn" style="flex: 1;" data-view-tab="wallet" role="tab" aria-selected="false">ประวัติ</button>
+    </nav>
 
-    <!-- TAB 1: THAI HI-LO GAME (Synchronized Real-Time Loop + Stats) -->
-    <section id="view-game" class="stack-md" aria-label="เกมไฮโลไทย">
+    <!-- VIEW 0: HOME LOBBY (หน้าแรกเลือกเกม) -->
+    <section id="view-lobby" class="stack-md" aria-label="เลือกเกมที่ต้องการเล่น">
+      <div>
+        <h1 class="surface-title" style="font-size: 18px;">เลือกเกมที่ต้องการเล่น</h1>
+        <p class="surface-meta">เล่นสดแบบเรียลไทม์พร้อมกันทุกคน · ใช้เครดิตกระเป๋าเดียวกัน</p>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Hi-Lo Game Card -->
+        <button type="button" class="game-lobby-card lobby-hilo" data-open-view="hilo">
+          <div class="game-card-top">
+            <div class="game-card-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.4" fill="currentColor"></circle>
+                <circle cx="15.5" cy="8.5" r="1.4" fill="currentColor"></circle>
+                <circle cx="12" cy="12" r="1.4" fill="currentColor"></circle>
+                <circle cx="8.5" cy="15.5" r="1.4" fill="currentColor"></circle>
+                <circle cx="15.5" cy="15.5" r="1.4" fill="currentColor"></circle>
+              </svg>
+            </div>
+            <span class="phase-badge phase-bet tabular-nums" id="lobbyHiloStatus">เปิดรับ 30s</span>
+          </div>
+
+          <div class="game-card-body">
+            <div class="game-card-title">ไฮโลไทยสด</div>
+            <div class="game-card-desc">ต่ำ · สูง · 11 ไฮโล · เต็งเลข 1–6 · คู่/คี่</div>
+          </div>
+
+          <div class="game-card-foot">
+            <span class="tag">จ่ายสูงสุด ×6</span>
+            <span class="game-card-cta">เข้าเล่น ›</span>
+          </div>
+        </button>
+
+        <!-- Roulette Game Card -->
+        <button type="button" class="game-lobby-card lobby-roulette" data-open-view="roulette">
+          <div class="game-card-top">
+            <div class="game-card-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <circle cx="12" cy="12" r="4"></circle>
+                <line x1="12" y1="3" x2="12" y2="8"></line>
+                <line x1="12" y1="16" x2="12" y2="21"></line>
+                <line x1="3" y1="12" x2="8" y2="12"></line>
+                <line x1="16" y1="12" x2="21" y2="12"></line>
+              </svg>
+            </div>
+            <span class="phase-badge phase-bet tabular-nums" id="lobbyRouletteStatus">เปิดรับ 30s</span>
+          </div>
+
+          <div class="game-card-body">
+            <div class="game-card-title">รูเล็ตยุโรปสด</div>
+            <div class="game-card-desc">แดง/ดำ · คู่/คี่ · 1–18/19–36 · กลุ่ม 12 · เต็ง 0–36</div>
+          </div>
+
+          <div class="game-card-foot">
+            <span class="tag">จ่ายสูงสุด ×36</span>
+            <span class="game-card-cta">เข้าเล่น ›</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Quick Wallet Shortcut Card -->
+      <button type="button" class="player-row-card" data-open-view="wallet">
+        <div class="player-row-left">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-secondary" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 15"></polyline>
+          </svg>
+          <div>
+            <div class="player-row-name" style="font-size: 14px;">กระเป๋าและประวัติเครดิตของเครื่องนี้</div>
+            <div class="surface-meta" style="font-size: 12px;">ดูรายการเพิ่ม/ลดจากแอดมินและผลเกมทั้งหมด</div>
+          </div>
+        </div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-muted" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+    </section>
+
+    <!-- VIEW 1: THAI HI-LO GAME -->
+    <section id="view-hilo" class="stack-md" style="display: none;" aria-label="เกมไฮโลไทย">
       <div class="hilo-table stack-md">
-        <!-- Synchronized Round Header & Countdown -->
         <div class="hilo-loop-header">
           <div class="hilo-loop-left">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <h1 class="surface-title" style="font-size: 16px;">ไฮโลสด</h1>
+              <button type="button" class="btn btn-sm btn-ghost" style="padding: 0 8px; min-height: 30px;" data-open-view="lobby">← เมนู</button>
+              <h2 class="surface-title" style="font-size: 16px;">ไฮโลสด</h2>
               <span class="mono text-muted" style="font-size: 12px;" id="hiloRoundCode">รอบ #----</span>
               <span class="phase-badge phase-bet" id="hiloPhaseBadge">เปิดรับเดิมพัน</span>
             </div>
           </div>
 
           <div class="hilo-loop-right">
-            <div class="hilo-timer-num tabular-nums" id="hiloTimerNum">15s</div>
-            <button type="button" class="btn btn-sm btn-ghost" id="hiloSoundBtn" aria-label="เปิดหรือปิดเสียงเกม">
+            <div class="hilo-timer-num tabular-nums" id="hiloTimerNum">30s</div>
+            <button type="button" class="btn btn-sm btn-ghost" id="hiloSoundBtn" aria-label="เปิดหรือปิดเสียงไฮโล">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                 <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -139,7 +222,6 @@
           </div>
         </div>
 
-        <!-- Smooth Countdown Progress Bar -->
         <div class="hilo-timer-track" aria-hidden="true">
           <div class="hilo-timer-fill" id="hiloTimerFill"></div>
         </div>
@@ -152,7 +234,6 @@
                 <div class="hilo-dice-row" id="hiloDiceRow"></div>
               </div>
             </div>
-            <!-- Animated Ceramic Cover Lid -->
             <div class="hilo-lid lid-open" id="hiloLid" aria-hidden="true">
               <div class="hilo-lid-knob"></div>
               <div class="hilo-lid-rim"></div>
@@ -160,16 +241,14 @@
           </div>
 
           <div class="hilo-result-banner" id="hiloResultBanner" aria-live="polite">
-            วางชิปได้เลย ระบบเขย่าอัตโนมัติเมื่อหมดเวลา
+            เลือกช่องวางชิปแล้วกด "ยืนยันเดิมพัน" ก่อนหมดเวลา
           </div>
         </div>
 
-        <!-- Compact Recent Rolls Strip -->
-        <div class="hilo-recent-strip" id="hiloRecentStrip" aria-label="ผลย้อนหลังล่าสุด"></div>
+        <div class="hilo-recent-strip" id="hiloRecentStrip" aria-label="ผลไฮโลย้อนหลัง"></div>
 
-        <!-- Betting Felt Grid -->
+        <!-- Hi-Lo Betting Board -->
         <div class="hilo-board" id="hiloBoard">
-          <!-- Row 1: ต่ำ / 11 ไฮโล / สูง -->
           <div class="hilo-row-main">
             <button type="button" class="bet-spot spot-low" data-bet-spot="low">
               <span class="spot-title">ต่ำ</span>
@@ -185,7 +264,6 @@
             </button>
           </div>
 
-          <!-- Row 2: เต็งเลข 1 - 6 -->
           <div class="hilo-row-nums">
             <button type="button" class="bet-spot spot-num" data-bet-spot="num_1">
               <span class="spot-die-icon"></span>
@@ -213,7 +291,6 @@
             </button>
           </div>
 
-          <!-- Row 3: คู่ / คี่ -->
           <div class="hilo-row-parity">
             <button type="button" class="bet-spot" data-bet-spot="even">
               <span class="spot-title">คู่</span>
@@ -227,7 +304,7 @@
         </div>
 
         <!-- Chip Rack -->
-        <div class="hilo-chip-bar" role="group" aria-label="เลือกขนาดชิป">
+        <div class="hilo-chip-bar" role="group" aria-label="เลือกขนาดชิปไฮโล">
           <button type="button" class="chip-coin active tabular-nums" data-chip="10">10</button>
           <button type="button" class="chip-coin tabular-nums" data-chip="50">50</button>
           <button type="button" class="chip-coin tabular-nums" data-chip="100">100</button>
@@ -235,31 +312,39 @@
           <button type="button" class="chip-coin chip-all" data-chip="all">หมด</button>
         </div>
 
-        <!-- Auto-Loop Bet Footer -->
-        <div class="hilo-controls">
-          <div class="hilo-bet-summary">
-            <span class="text-muted" style="font-size: 12px;">ยอดเดิมพันรอบนี้</span>
-            <strong class="tabular-nums" style="font-size: 18px;" id="hiloBetTotal">0</strong>
+        <!-- Edit Tools + Confirm Bet Bar -->
+        <div class="bet-action-panel">
+          <div class="bet-summary-row">
+            <div style="display: flex; align-items: baseline; gap: 8px;">
+              <span class="text-muted" style="font-size: 12px;">ยอดเดิมพัน</span>
+              <strong class="tabular-nums" style="font-size: 18px;" id="hiloBetTotal">0</strong>
+            </div>
+            <span class="bet-status" id="hiloBetStatusTag">รอวางชิป</span>
           </div>
 
-          <div class="hilo-btn-row">
-            <button type="button" class="btn btn-sm" id="hiloClearBtn">ล้างเดิมพัน</button>
-            <button type="button" class="btn btn-sm btn-primary" id="hiloRebetBtn">วางซ้ำรอบก่อน</button>
+          <div class="bet-tools-grid">
+            <button type="button" class="btn btn-sm" id="hiloWithdrawBtn">ถอนชิป</button>
+            <button type="button" class="btn btn-sm" id="hiloUndoBtn">ย้อนกลับ</button>
+            <button type="button" class="btn btn-sm" id="hiloClearBtn">ล้าง</button>
+            <button type="button" class="btn btn-sm" id="hiloRebetBtn">วางซ้ำ</button>
           </div>
+
+          <button type="button" class="btn btn-block hilo-confirm-btn" id="hiloConfirmBtn" disabled>
+            กดเลือกช่องแล้วกดยืนยัน
+          </button>
         </div>
       </div>
 
-      <!-- SHARED HI-LO STATISTICS & ROUND HISTORY -->
+      <!-- Shared Hi-Lo Stats & History -->
       <div class="surface stack-md" aria-label="สถิติและประวัติไฮโล">
         <div class="surface-header" style="margin-bottom: 0;">
           <div>
-            <h2 class="surface-title">สถิติและประวัติไฮโล</h2>
+            <h3 class="surface-title">สถิติและประวัติไฮโล</h3>
             <p class="surface-meta" id="hiloStatsTotalRounds">สถิติจาก 0 รอบล่าสุด</p>
           </div>
           <span class="tag tabular-nums">ตอง <strong id="statTripleCount" style="margin-left: 4px; color: var(--text-primary);">0 ครั้ง</strong></span>
         </div>
 
-        <!-- Low / 11 / High Ratio Bar -->
         <div class="stack-sm">
           <div class="ratio-labels">
             <span class="text-positive tabular-nums">ต่ำ <strong id="statLowPct">0% (0)</strong></span>
@@ -273,15 +358,13 @@
           </div>
         </div>
 
-        <!-- Hot Dice Faces 1..6 -->
         <div>
-          <div class="kpi-label" style="margin-bottom: 8px;">สถิติหน้าลูกเต๋าที่ออกบ่อย (1–6)</div>
+          <div class="kpi-label" style="margin-bottom: 8px;">สถิติหน้าลูกเต๋าออกบ่อย (1–6)</div>
           <div class="face-stats-grid" id="hiloFaceStatsGrid"></div>
         </div>
 
         <div class="divider" style="margin: 4px 0;"></div>
 
-        <!-- Shared Round History List (Latest 20) -->
         <div>
           <div class="kpi-label" style="margin-bottom: 8px;">ประวัติผลออกล่าสุด</div>
           <div class="round-hist-list" id="hiloRoundHistoryList"></div>
@@ -289,7 +372,170 @@
       </div>
     </section>
 
-    <!-- TAB 2: WALLET & PER-DEVICE HISTORY -->
+    <!-- VIEW 2: EUROPEAN ROULETTE GAME -->
+    <section id="view-roulette" class="stack-md" style="display: none;" aria-label="เกมรูเล็ตยุโรป">
+      <div class="hilo-table rl-table stack-md">
+        <div class="hilo-loop-header">
+          <div class="hilo-loop-left">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-sm btn-ghost" style="padding: 0 8px; min-height: 30px;" data-open-view="lobby">← เมนู</button>
+              <h2 class="surface-title" style="font-size: 16px;">รูเล็ตสด</h2>
+              <span class="mono text-muted" style="font-size: 12px;" id="rlRoundCode">รอบ #----</span>
+              <span class="phase-badge phase-bet" id="rlPhaseBadge">เปิดรับเดิมพัน</span>
+            </div>
+          </div>
+
+          <div class="hilo-loop-right">
+            <div class="hilo-timer-num tabular-nums" id="rlTimerNum">30s</div>
+            <button type="button" class="btn btn-sm btn-ghost" id="rlSoundBtn" aria-label="เปิดหรือปิดเสียงรูเล็ต">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              </svg>
+              <span id="rlSoundLabel" class="hide-mobile">เสียงเปิด</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hilo-timer-track" aria-hidden="true">
+          <div class="hilo-timer-fill" id="rlTimerFill"></div>
+        </div>
+
+        <!-- Animated European Roulette Wheel + Orbiting Ball -->
+        <div class="hilo-stage rl-stage">
+          <div class="rl-wheel-wrap">
+            <div class="rl-wheel-rotor" id="rlWheelRotor"></div>
+            <div class="rl-ball-orbit" id="rlBallOrbit">
+              <div class="rl-ball-dot" id="rlBallDot"></div>
+            </div>
+            <div class="rl-center-badge" id="rlCenterNum">-</div>
+          </div>
+
+          <div class="hilo-result-banner" id="rlResultBanner" aria-live="polite">
+            วางชิปแล้วกด "ยืนยันเดิมพัน" ก่อนหมดเวลา
+          </div>
+        </div>
+
+        <!-- Recent Numbers Strip -->
+        <div class="hilo-recent-strip" id="rlRecentStrip" aria-label="ผลรูเล็ตย้อนหลัง"></div>
+
+        <!-- Roulette Betting Board -->
+        <div class="hilo-board" id="rlBoard">
+          <!-- Outside Bets (Easy 1:1 and 1:2 spots) -->
+          <div class="rl-outside-row">
+            <button type="button" class="bet-spot rl-spot-red" data-rl-spot="red">
+              <span class="spot-title">แดง</span>
+              <span class="spot-sub">×2</span>
+            </button>
+            <button type="button" class="bet-spot rl-spot-black" data-rl-spot="black">
+              <span class="spot-title">ดำ</span>
+              <span class="spot-sub">×2</span>
+            </button>
+            <button type="button" class="bet-spot" data-rl-spot="even">
+              <span class="spot-title">คู่</span>
+              <span class="spot-sub">×2</span>
+            </button>
+            <button type="button" class="bet-spot" data-rl-spot="odd">
+              <span class="spot-title">คี่</span>
+              <span class="spot-sub">×2</span>
+            </button>
+          </div>
+
+          <div class="rl-outside-row-5">
+            <button type="button" class="bet-spot rl-spot-sm" data-rl-spot="low18">
+              <span class="spot-title" style="font-size: 14px;">1–18</span>
+              <span class="spot-sub">×2</span>
+            </button>
+            <button type="button" class="bet-spot rl-spot-sm" data-rl-spot="high18">
+              <span class="spot-title" style="font-size: 14px;">19–36</span>
+              <span class="spot-sub">×2</span>
+            </button>
+            <button type="button" class="bet-spot rl-spot-sm" data-rl-spot="dozen1">
+              <span class="spot-title" style="font-size: 14px;">1–12</span>
+              <span class="spot-sub">×3</span>
+            </button>
+            <button type="button" class="bet-spot rl-spot-sm" data-rl-spot="dozen2">
+              <span class="spot-title" style="font-size: 14px;">13–24</span>
+              <span class="spot-sub">×3</span>
+            </button>
+            <button type="button" class="bet-spot rl-spot-sm" data-rl-spot="dozen3">
+              <span class="spot-title" style="font-size: 14px;">25–36</span>
+              <span class="spot-sub">×3</span>
+            </button>
+          </div>
+
+          <!-- Zero + Straight Numbers 1..36 (×36) -->
+          <button type="button" class="rl-num-btn rl-green rl-zero-btn" data-rl-spot="n_0">
+            <span class="tabular-nums">0 · จ่าย ×36</span>
+          </button>
+          <div class="rl-number-grid" id="rlNumberGrid"></div>
+        </div>
+
+        <!-- Chip Rack -->
+        <div class="hilo-chip-bar" role="group" aria-label="เลือกขนาดชิปรูเล็ต">
+          <button type="button" class="chip-coin active tabular-nums" data-rl-chip="10">10</button>
+          <button type="button" class="chip-coin tabular-nums" data-rl-chip="50">50</button>
+          <button type="button" class="chip-coin tabular-nums" data-rl-chip="100">100</button>
+          <button type="button" class="chip-coin tabular-nums" data-rl-chip="500">500</button>
+          <button type="button" class="chip-coin chip-all" data-rl-chip="all">หมด</button>
+        </div>
+
+        <!-- Edit Tools + Confirm Bet Bar -->
+        <div class="bet-action-panel">
+          <div class="bet-summary-row">
+            <div style="display: flex; align-items: baseline; gap: 8px;">
+              <span class="text-muted" style="font-size: 12px;">ยอดเดิมพัน</span>
+              <strong class="tabular-nums" style="font-size: 18px;" id="rlBetTotal">0</strong>
+            </div>
+            <span class="bet-status" id="rlBetStatusTag">รอวางชิป</span>
+          </div>
+
+          <div class="bet-tools-grid">
+            <button type="button" class="btn btn-sm" id="rlWithdrawBtn">ถอนชิป</button>
+            <button type="button" class="btn btn-sm" id="rlUndoBtn">ย้อนกลับ</button>
+            <button type="button" class="btn btn-sm" id="rlClearBtn">ล้าง</button>
+            <button type="button" class="btn btn-sm" id="rlRebetBtn">วางซ้ำ</button>
+          </div>
+
+          <button type="button" class="btn btn-block hilo-confirm-btn" id="rlConfirmBtn" disabled>
+            กดเลือกช่องแล้วกดยืนยัน
+          </button>
+        </div>
+      </div>
+
+      <!-- Shared Roulette Stats & History -->
+      <div class="surface stack-md" aria-label="สถิติและประวัติรูเล็ต">
+        <div class="surface-header" style="margin-bottom: 0;">
+          <div>
+            <h3 class="surface-title">สถิติและประวัติรูเล็ต</h3>
+            <p class="surface-meta" id="rlStatsTotalRounds">สถิติจาก 0 รอบล่าสุด</p>
+          </div>
+          <span class="tag tabular-nums" id="rlStatParityText">คู่ 0 · คี่ 0</span>
+        </div>
+
+        <div class="stack-sm">
+          <div class="ratio-labels">
+            <span class="text-negative tabular-nums">แดง <strong id="rlStatRedPct">0% (0)</strong></span>
+            <span class="text-positive tabular-nums">เขียว 0 <strong id="rlStatGreenPct">0% (0)</strong></span>
+            <span class="text-secondary tabular-nums">ดำ <strong id="rlStatBlackPct">0% (0)</strong></span>
+          </div>
+          <div class="ratio-bar" aria-hidden="true">
+            <div class="ratio-seg seg-high" id="rlRatioRed" style="width: 48%;"></div>
+            <div class="ratio-seg seg-low" id="rlRatioGreen" style="width: 4%;"></div>
+            <div class="ratio-seg seg-black" id="rlRatioBlack" style="width: 48%;"></div>
+          </div>
+        </div>
+
+        <div class="divider" style="margin: 4px 0;"></div>
+
+        <div>
+          <div class="kpi-label" style="margin-bottom: 8px;">ประวัติผลออกล่าสุด</div>
+          <div class="round-hist-list" id="rlRoundHistoryList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: WALLET & PER-DEVICE HISTORY -->
     <section id="view-wallet" class="stack-md" style="display: none;" aria-label="กระเป๋าและประวัติเครดิต">
       <div class="ledger-card">
         <div class="ledger-top">
@@ -348,6 +594,6 @@
 
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script type="module" src="./js/user-app.js?v=5"></script>
+  <script type="module" src="./js/user-app.js?v=6"></script>
 </body>
 </html>

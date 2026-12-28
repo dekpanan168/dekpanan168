@@ -8,10 +8,10 @@
 
 import { formatNumber } from './store.js';
 
-export const ROUND_MS = 24_000;   // 1 รอบ = 24 วินาที
-export const BET_END_MS = 15_000; // 0–15 วิ: เปิดรับเดิมพัน
-export const SHAKE_END_MS = 18_200; // 15–18.2 วิ: ปิดรับ + เขย่าจาน
-// 18.2–24 วิ: เปิดฝา ลูกเด้ง ประกาศผล เคลียร์เครดิต
+export const ROUND_MS = 39_000;   // 1 รอบ = 39 วินาที
+export const BET_END_MS = 30_000; // 0–30 วิ: เปิดรับเดิมพัน (เพิ่มเวลาให้ลง/แก้ไข/ยืนยันสบายๆ)
+export const SHAKE_END_MS = 33_200; // 30–33.2 วิ: ปิดรับ + เขย่าจาน
+// 33.2–39 วิ: เปิดฝา ลูกเด้ง ประกาศผล เคลียร์เครดิต
 
 const SETTLED_STORAGE_KEY = 'dpn_hilo_settled_rounds_v1';
 
@@ -430,7 +430,7 @@ function saveSettledRound(set, roundId) {
 }
 
 /* ---------- Real-Time Multiplayer Loop Game Controller ---------- */
-export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showToast }) {
+export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showToast, isVisible, onLobbyStatus }) {
   const sound = new HiLoSound();
 
   const els = {
@@ -446,8 +446,12 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     soundBtn: document.getElementById('hiloSoundBtn'),
     soundLabel: document.getElementById('hiloSoundLabel'),
     betTotalText: document.getElementById('hiloBetTotal'),
+    betStatusTag: document.getElementById('hiloBetStatusTag'),
+    withdrawToggleBtn: document.getElementById('hiloWithdrawBtn'),
+    undoBtn: document.getElementById('hiloUndoBtn'),
     clearBtn: document.getElementById('hiloClearBtn'),
     rebetBtn: document.getElementById('hiloRebetBtn'),
+    confirmBtn: document.getElementById('hiloConfirmBtn'),
     boardWrap: document.getElementById('hiloBoard'),
     chipBtns: Array.from(document.querySelectorAll('[data-chip]')),
     betSpots: Array.from(document.querySelectorAll('[data-bet-spot]')),
@@ -467,18 +471,31 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
 
   let serverTimeOffset = 0;
   let selectedChip = 10;
+  let withdrawMode = false;
   let currentRoundId = null;
   let currentPhase = null; // 'betting' | 'shaking' | 'result'
-  let currentBets = {};    // Active bets for currentRoundId
-  let lockedBets = {};     // Locked bets once shaking starts
-  let lastBets = {};       // Previous round bets for 1-tap Rebet
-  let committedRounds = new Map(); // roundId -> roundData from Firebase/Local
+  let draftBets = {};      // เดิมพันที่กำลังวาง/แก้ไข (ยังไม่ยืนยัน)
+  let confirmedBets = {};  // เดิมพันที่กดยืนยันแล้วสำหรับรอบนี้
+  let undoStack = [];      // ประวัติสเต็ปสำหรับปุ่มย้อนกลับ
+  let lastConfirmedBets = {}; // เก็บรอบก่อนไว้กดวางซ้ำ
+  let committedRounds = new Map();
   let sharedRoundsList = [];
   let hiloConfig = { mode: 'balanced', lockStrength: 70 };
   let settledRounds = loadSettledRounds();
   let lastCountdownSec = null;
   let revealedRoundId = null;
   let pendingCommitRoundId = null;
+
+  function canPlayAudio() {
+    return typeof isVisible === 'function' ? isVisible() : true;
+  }
+
+  function betsEqual(a, b) {
+    const keysA = Object.keys(a).filter((k) => Number(a[k]) > 0);
+    const keysB = Object.keys(b).filter((k) => Number(b[k]) > 0);
+    if (keysA.length !== keysB.length) return false;
+    return keysA.every((k) => Number(a[k]) === Number(b[k]));
+  }
 
   // Render mini dice inside 1..6 betting spots
   for (const spot of els.betSpots) {
@@ -519,7 +536,7 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
       .join('');
   }
 
-  function getTotalBet(betMap = currentBets) {
+  function getTotalBet(betMap = draftBets) {
     return Math.round(
       Object.values(betMap).reduce((s, v) => s + Number(v || 0), 0) * 100
     ) / 100;
@@ -532,29 +549,68 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
   }
 
   function renderBets() {
-    const activeMap = currentPhase === 'betting' ? currentBets : lockedBets;
-    const total = getTotalBet(activeMap);
     const isLocked = currentPhase !== 'betting';
+    const activeMap = isLocked ? confirmedBets : draftBets;
+    const draftTotal = getTotalBet(draftBets);
+    const confirmedTotal = getTotalBet(confirmedBets);
+    const hasPendingChanges = !betsEqual(draftBets, confirmedBets);
 
-    els.betTotalText.textContent = formatNumber(total);
-    els.clearBtn.disabled = isLocked || total <= 0;
-    els.rebetBtn.disabled = isLocked || Object.keys(lastBets).length === 0;
+    els.betTotalText.textContent = formatNumber(isLocked ? confirmedTotal : draftTotal);
+    els.undoBtn.disabled = isLocked || undoStack.length === 0;
+    els.clearBtn.disabled = isLocked || draftTotal <= 0;
+    els.rebetBtn.disabled = isLocked || Object.keys(lastConfirmedBets).length === 0;
+    els.withdrawToggleBtn.disabled = isLocked;
+    els.withdrawToggleBtn.classList.toggle('active-withdraw', withdrawMode && !isLocked);
     els.boardWrap.classList.toggle('board-locked', isLocked);
+    els.boardWrap.classList.toggle('withdraw-mode', withdrawMode && !isLocked);
+
+    // Status tag & Confirm button state
+    if (isLocked) {
+      els.confirmBtn.disabled = true;
+      els.confirmBtn.className = 'btn btn-block hilo-confirm-btn';
+      els.confirmBtn.textContent = confirmedTotal > 0 ? `ยืนยันแล้ว (${formatNumber(confirmedTotal)})` : 'ปิดรับเดิมพัน';
+      els.betStatusTag.className = confirmedTotal > 0 ? 'bet-status confirmed' : 'bet-status';
+      els.betStatusTag.textContent = confirmedTotal > 0 ? 'ยืนยันแล้ว' : 'ไม่ได้ลงรอบนี้';
+    } else if (hasPendingChanges) {
+      els.confirmBtn.disabled = false;
+      els.confirmBtn.className = 'btn btn-positive btn-block hilo-confirm-btn';
+      els.confirmBtn.textContent =
+        draftTotal > 0
+          ? `ยืนยันเดิมพัน (${formatNumber(draftTotal)})`
+          : 'ยืนยันถอนเดิมพันทั้งหมด';
+      els.betStatusTag.className = 'bet-status pending';
+      els.betStatusTag.textContent = 'ยังไม่ยืนยัน';
+    } else if (confirmedTotal > 0) {
+      els.confirmBtn.disabled = true;
+      els.confirmBtn.className = 'btn btn-block hilo-confirm-btn';
+      els.confirmBtn.textContent = `ยืนยันแล้ว (${formatNumber(confirmedTotal)})`;
+      els.betStatusTag.className = 'bet-status confirmed';
+      els.betStatusTag.textContent = 'ยืนยันแล้ว';
+    } else {
+      els.confirmBtn.disabled = true;
+      els.confirmBtn.className = 'btn btn-block hilo-confirm-btn';
+      els.confirmBtn.textContent = 'กดเลือกช่องแล้วกดยืนยัน';
+      els.betStatusTag.className = 'bet-status';
+      els.betStatusTag.textContent = 'รอวางชิป';
+    }
 
     for (const spot of els.betSpots) {
       const key = spot.dataset.betSpot;
       const amt = Number(activeMap[key] || 0);
+      const isSpotConfirmed = !isLocked ? Number(confirmedBets[key] || 0) === amt && amt > 0 : amt > 0;
       let chipEl = spot.querySelector('.spot-chip');
       if (amt > 0) {
         spot.classList.add('has-bet');
+        spot.classList.toggle('is-confirmed', isSpotConfirmed);
         if (!chipEl) {
           chipEl = document.createElement('span');
           chipEl.className = 'spot-chip tabular-nums';
           spot.appendChild(chipEl);
         }
+        chipEl.classList.toggle('confirmed', isSpotConfirmed);
         chipEl.textContent = formatNumber(amt);
       } else {
-        spot.classList.remove('has-bet');
+        spot.classList.remove('has-bet', 'is-confirmed');
         if (chipEl) chipEl.remove();
       }
     }
@@ -652,10 +708,10 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     if (pendingCommitRoundId === roundId) return null;
     pendingCommitRoundId = roundId;
 
-    // อ่านยอดเดิมพันรวมของผู้เล่นทุกคนในรอบนี้ (รวมยอดของเครื่องนี้ด้วยเผื่อกำลังซิงค์)
+    // อ่านยอดเดิมพันรวมของผู้เล่นทุกคนในรอบนี้ (เฉพาะที่ยืนยันแล้ว)
     const betsByDevice = await store.getHiLoRoundBets(roundId);
-    if (deviceId && Object.keys(lockedBets).length > 0) {
-      betsByDevice[deviceId] = lockedBets;
+    if (deviceId && Object.keys(confirmedBets).length > 0) {
+      betsByDevice[deviceId] = confirmedBets;
     }
     const tableBets = aggregateRoundBets(betsByDevice);
 
@@ -692,7 +748,7 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     revealedRoundId = roundId;
 
     const dice = Array.isArray(roundData.dice) ? roundData.dice : [1, 1, 1];
-    const betsToSettle = { ...lockedBets };
+    const betsToSettle = { ...confirmedBets };
     const outcome = evaluateHiLo(dice, betsToSettle);
 
     // Trigger bouncing dice reveal + lid lift + ceramic bounce clatter
@@ -700,8 +756,10 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     renderDice(dice, roundId, true);
     els.bowlLid.classList.remove('lid-closed');
     els.bowlLid.classList.add('lid-open');
-    sound.lidOpen();
-    sound.diceBounce();
+    if (canPlayAudio()) {
+      sound.lidOpen();
+      sound.diceBounce();
+    }
 
     clearWinningHighlights();
     for (const spot of els.betSpots) {
@@ -734,15 +792,15 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
       });
 
       if (outcome.net > 0) {
-        sound.win();
+        if (canPlayAudio()) sound.win();
         els.resultBanner.className = 'hilo-result-banner win';
         els.resultBanner.textContent = `ออก ${outcome.label} (${outcome.sum}) · ชนะ +${formatNumber(outcome.net)} เครดิต`;
       } else if (outcome.net === 0) {
-        sound.win();
+        if (canPlayAudio()) sound.win();
         els.resultBanner.className = 'hilo-result-banner';
         els.resultBanner.textContent = `ออก ${outcome.label} (${outcome.sum}) · คืนทุน`;
       } else {
-        sound.lose();
+        if (canPlayAudio()) sound.lose();
         els.resultBanner.className = 'hilo-result-banner lose';
         els.resultBanner.textContent = `ออก ${outcome.label} (${outcome.sum}) · เสีย ${formatNumber(Math.abs(outcome.net))} เครดิต`;
       }
@@ -762,8 +820,10 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
 
     if (phase === 'betting') {
       if (isNewRound) {
-        currentBets = {};
-        lockedBets = {};
+        draftBets = {};
+        confirmedBets = {};
+        undoStack = [];
+        withdrawMode = false;
         clearWinningHighlights();
       }
       els.bowlRig.classList.remove('shaking');
@@ -772,29 +832,36 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
       els.phaseBadge.className = 'phase-badge phase-bet';
       els.phaseBadge.textContent = 'เปิดรับเดิมพัน';
       els.resultBanner.className = 'hilo-result-banner';
-      els.resultBanner.textContent = 'วางชิปได้เลย ระบบเขย่าอัตโนมัติเมื่อหมดเวลา';
+      els.resultBanner.textContent = 'เลือกช่องวางชิปแล้วกด "ยืนยันเดิมพัน" ก่อนหมดเวลา';
       renderBets();
       renderStatsAndHistory();
       return;
     }
 
     if (phase === 'shaking') {
-      // Lock player's current bets for this round
-      if (Object.keys(currentBets).length > 0) {
-        lockedBets = { ...currentBets };
-        lastBets = { ...currentBets };
-      } else if (isNewRound) {
-        lockedBets = {};
+      withdrawMode = false;
+      if (isNewRound) {
+        draftBets = {};
+        confirmedBets = {};
+        undoStack = [];
       }
+      const hadUnconfirmed = !betsEqual(draftBets, confirmedBets) && getTotalBet(draftBets) > 0;
+      if (hadUnconfirmed && canPlayAudio()) {
+        showToast('หมดเวลา — เฉพาะยอดที่กด "ยืนยันเดิมพัน" แล้วเท่านั้นที่ถูกนับ', 'warning');
+      }
+      // ยกเลิก draft ที่ไม่ได้ยืนยัน ให้แสดงเฉพาะยอดที่ยืนยันแล้ว
+      draftBets = { ...confirmedBets };
+      undoStack = [];
       clearWinningHighlights();
       renderBets();
 
+      const confTotal = getTotalBet(confirmedBets);
       els.phaseBadge.className = 'phase-badge phase-shake';
       els.phaseBadge.textContent = 'กำลังเขย่า';
       els.resultBanner.className = 'hilo-result-banner';
       els.resultBanner.textContent =
-        getTotalBet(lockedBets) > 0
-          ? `ปิดรับแทง · วางไว้ ${formatNumber(getTotalBet(lockedBets))} เครดิต · กำลังเขย่า...`
+        confTotal > 0
+          ? `ปิดรับแทง · ยืนยันไว้ ${formatNumber(confTotal)} เครดิต · กำลังเขย่า...`
           : 'ปิดรับแทง · กำลังเขย่าไฮโล...';
 
       // Close lid & start energetic shake
@@ -807,12 +874,14 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
           els.bowlRig.classList.remove('shaking');
           void els.bowlRig.offsetWidth;
           els.bowlRig.classList.add('shaking');
-          sound.shakeRattle();
-          if (navigator.vibrate) {
-            try {
-              navigator.vibrate([40, 30, 50, 25, 60, 30, 50, 30, 45]);
-            } catch {
-              // Ignore
+          if (canPlayAudio()) {
+            sound.shakeRattle();
+            if (navigator.vibrate) {
+              try {
+                navigator.vibrate([40, 30, 50, 25, 60, 30, 50, 30, 45]);
+              } catch {
+                // Ignore
+              }
             }
           }
         }
@@ -882,10 +951,31 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     els.timerFill.classList.toggle('urgent', isUrgent);
     els.timerFill.classList.toggle('shaking', phase === 'shaking');
 
-    if (phase === 'betting' && sec <= 3 && sec > 0 && lastCountdownSec !== sec) {
+    if (phase === 'betting' && sec <= 3 && sec > 0 && lastCountdownSec !== sec && canPlayAudio()) {
       sound.tick();
     }
     lastCountdownSec = sec;
+
+    if (typeof onLobbyStatus === 'function') {
+      onLobbyStatus({ phase, remainingSec: sec, roundId });
+    }
+  }
+
+  function withdrawSpot(spotKey, removeAll = false) {
+    if (currentPhase !== 'betting') return;
+    const cur = Number(draftBets[spotKey] || 0);
+    if (cur <= 0) return;
+
+    const prevSnapshot = { ...draftBets };
+    if (removeAll || selectedChip === 'all' || Number(selectedChip) >= cur) {
+      delete draftBets[spotKey];
+    } else {
+      draftBets[spotKey] = Math.round((cur - Number(selectedChip)) * 100) / 100;
+      if (draftBets[spotKey] <= 0) delete draftBets[spotKey];
+    }
+    undoStack.push(prevSnapshot);
+    sound.chip();
+    renderBets();
   }
 
   function placeBet(spotKey) {
@@ -894,8 +984,13 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
       return;
     }
 
+    if (withdrawMode) {
+      withdrawSpot(spotKey, false);
+      return;
+    }
+
     const balance = Number(getBalance() || 0);
-    const currentTotal = getTotalBet(currentBets);
+    const currentTotal = getTotalBet(draftBets);
     const available = Math.round((balance - currentTotal) * 100) / 100;
 
     if (available <= 0) {
@@ -908,12 +1003,49 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     addAmt = Math.round(addAmt * 100) / 100;
     if (addAmt <= 0) return;
 
-    currentBets[spotKey] = Math.round((Number(currentBets[spotKey] || 0) + addAmt) * 100) / 100;
+    undoStack.push({ ...draftBets });
+    draftBets[spotKey] = Math.round((Number(draftBets[spotKey] || 0) + addAmt) * 100) / 100;
     sound.chip();
     renderBets();
-    if (deviceId && currentRoundId !== null) {
-      store.setHiLoRoundBet(currentRoundId, deviceId, currentBets);
+  }
+
+  async function confirmCurrentBets() {
+    if (currentPhase !== 'betting') {
+      showToast('หมดเวลาวางเดิมพันรอบนี้แล้ว', 'warning');
+      return;
     }
+    const total = getTotalBet(draftBets);
+    const balance = Number(getBalance() || 0);
+    if (total > balance) {
+      showToast('เครดิตคงเหลือไม่พอสำหรับยอดเดิมพันนี้', 'danger');
+      return;
+    }
+
+    // Clean zero entries
+    const clean = {};
+    for (const [k, v] of Object.entries(draftBets)) {
+      if (Number(v) > 0) clean[k] = Number(v);
+    }
+
+    confirmedBets = { ...clean };
+    draftBets = { ...clean };
+    if (total > 0) {
+      lastConfirmedBets = { ...clean };
+    }
+    withdrawMode = false;
+    sound.chip();
+    renderBets();
+
+    if (deviceId && currentRoundId !== null) {
+      await store.setHiLoRoundBet(currentRoundId, deviceId, confirmedBets);
+    }
+
+    showToast(
+      total > 0
+        ? `ยืนยันเดิมพันไฮโล ${formatNumber(total)} เครดิตแล้ว`
+        : 'ถอนเดิมพันรอบนี้ทั้งหมดแล้ว',
+      'success'
+    );
   }
 
   // Subscribe to Hi-Lo table lock config (controlled in real-time by Admin)
@@ -960,37 +1092,57 @@ export function initHiLoGame({ store, deviceId, getBalance, onSettleRound, showT
     });
   }
 
-  // Bind Betting Spots
+  // Bind Betting Spots (click to place or withdraw; right-click on PC removes spot immediately)
   for (const spot of els.betSpots) {
     spot.addEventListener('click', () => placeBet(spot.dataset.betSpot));
+    spot.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      withdrawSpot(spot.dataset.betSpot, true);
+    });
   }
 
-  // Controls
-  els.clearBtn.addEventListener('click', () => {
+  // Controls: Withdraw Mode, Undo, Clear, Rebet, Confirm
+  els.withdrawToggleBtn.addEventListener('click', () => {
     if (currentPhase !== 'betting') return;
-    currentBets = {};
+    withdrawMode = !withdrawMode;
     renderBets();
-    if (deviceId && currentRoundId !== null) {
-      store.setHiLoRoundBet(currentRoundId, deviceId, {});
+    if (withdrawMode) {
+      showToast('โหมดถอนชิป: แตะช่องที่ต้องการเอาเงินออกได้เลย', 'warning');
     }
+  });
+
+  els.undoBtn.addEventListener('click', () => {
+    if (currentPhase !== 'betting' || undoStack.length === 0) return;
+    draftBets = undoStack.pop();
+    sound.chip();
+    renderBets();
+  });
+
+  els.clearBtn.addEventListener('click', () => {
+    if (currentPhase !== 'betting' || getTotalBet(draftBets) <= 0) return;
+    undoStack.push({ ...draftBets });
+    draftBets = {};
+    sound.chip();
+    renderBets();
   });
 
   els.rebetBtn.addEventListener('click', () => {
     if (currentPhase !== 'betting') return;
     const balance = Number(getBalance() || 0);
-    const needed = getTotalBet(lastBets);
+    const needed = getTotalBet(lastConfirmedBets);
     if (needed <= 0) return;
     if (needed > balance) {
       showToast('เครดิตไม่พอสำหรับวางซ้ำรอบก่อน', 'warning');
       return;
     }
-    currentBets = { ...lastBets };
+    undoStack.push({ ...draftBets });
+    draftBets = { ...lastConfirmedBets };
+    withdrawMode = false;
     sound.chip();
     renderBets();
-    if (deviceId && currentRoundId !== null) {
-      store.setHiLoRoundBet(currentRoundId, deviceId, currentBets);
-    }
   });
+
+  els.confirmBtn.addEventListener('click', confirmCurrentBets);
 
   els.soundBtn.addEventListener('click', () => {
     sound.enabled = !sound.enabled;
